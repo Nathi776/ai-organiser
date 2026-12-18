@@ -1,0 +1,27 @@
+{
+  "summary": "Thabo mentioned the need to sort the invoice by next Friday, and that someone should email the client.",
+  "tasks": [
+    {
+      "title": "Sort the invoice",
+      "project": null,
+      "assigned_to": null,
+      "mentioned_by": "Thabo",
+      "due_text": "next Friday",
+      "source_quote": "Thabo said we need the invoice sorted by next Friday.",
+      "priority": "normal",
+      "quote_verified": true,
+      "needs": ["owner"]
+    },
+    {
+      "title": "Email the client",
+      "project": null,
+      "assigned_to": null,
+      "mentioned_by": null,
+      "due_text": null,
+      "source_quote": "Also someone should email the client.",
+      "priority": "normal",
+      "quote_verified": true,
+      "needs": ["owner", "due_date"]
+    }
+  ]
+}

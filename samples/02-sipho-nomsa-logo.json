@@ -1,0 +1,38 @@
+{
+  "summary": "Meeting notes covering a quote to be sent, logo consideration, and a venue booking.",
+  "tasks": [
+    {
+      "title": "Send the quote to Lerato",
+      "project": null,
+      "assigned_to": "Sipho",
+      "mentioned_by": null,
+      "due_text": "Wednesday",
+      "source_quote": "Sipho will send the quote to Lerato by Wednesday.",
+      "priority": "normal",
+      "quote_verified": true,
+      "needs": []
+    },
+    {
+      "title": "Look into the logo",
+      "project": null,
+      "assigned_to": null,
+      "mentioned_by": null,
+      "due_text": null,
+      "source_quote": "We should look into the logo at some point.",
+      "priority": "normal",
+      "quote_verified": true,
+      "needs": ["owner", "due_date"]
+    },
+    {
+      "title": "Book the venue",
+      "project": null,
+      "assigned_to": "Nomsa",
+      "mentioned_by": null,
+      "due_text": "before the 30th",
+      "source_quote": "Nomsa: book the venue before the 30th.",
+      "priority": "normal",
+      "quote_verified": true,
+      "needs": []
+    }
+  ]
+}
