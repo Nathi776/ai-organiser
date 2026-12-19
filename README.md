@@ -20,6 +20,14 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Date Handling
+
+The AI model extracts deadline wording, but it never produces a date. The application converts supported due-date phrases into ISO dates in `src/lib/dates.ts` using plain TypeScript code. This makes date resolution predictable and independent of the model.
+
+The parser handles common phrases including weekdays, ordinal dates such as "the 30th", named dates such as "5 January", "tomorrow", and "end of month". It also accounts for fixed South African public holidays and weekends.
+
+Date parsing is intentionally limited: other phrasing falls back to the date picker in the interface rather than being guessed.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

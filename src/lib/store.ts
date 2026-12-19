@@ -40,6 +40,15 @@ export function listTasks(status?: string) {
   return (status ? db.prepare(sql).all(status) : db.prepare(sql).all()) as Record<string, unknown>[];
 }
 
-export function setStatus(id: number, status: "open" | "done") {
-  return db.prepare("UPDATE tasks SET status = ? WHERE id = ?").run(status, id).changes > 0;
+export function updateTask(
+  id: number,
+  patch: { status?: "open" | "done"; due_date?: string | null; assigned_to?: string | null }
+) {
+  const sets: string[] = [];
+  const vals: (string | number | null)[] = [];
+  if (patch.status !== undefined) { sets.push("status = ?"); vals.push(patch.status); }
+  if (patch.due_date !== undefined) { sets.push("due_date = ?"); vals.push(patch.due_date); }
+  if (patch.assigned_to !== undefined) { sets.push("assigned_to = ?"); vals.push(patch.assigned_to); }
+  if (!sets.length) return false;
+  return db.prepare(`UPDATE tasks SET ${sets.join(", ")} WHERE id = ?`).run(...vals, id).changes > 0;
 }

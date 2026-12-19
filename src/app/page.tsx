@@ -7,6 +7,29 @@ type Task = {
   due_text: string | null; due_date: string | null; source_quote: string;
   quote_verified: number; status: "open" | "done"; note_date: string; candidates: Candidate[];
 };
+type TodayPick = {
+  id: number; title: string; assigned_to: string | null; due_date: string | null;
+  priority: string; reasons: string[];
+};
+
+function OwnerForm({ onSave }: { onSave: (name: string) => void }) {
+  const [name, setName] = useState("");
+  return (
+    <form
+      className="ml-7 flex items-center gap-2"
+      onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSave(name.trim()); }}
+    >
+      <input
+        value={name} onChange={(e) => setName(e.target.value)}
+        placeholder="Who owns this?"
+        className="rounded border border-gray-300 px-2 py-1 text-sm"
+      />
+      <button className="rounded border border-blue-500 px-2 py-1 text-sm text-blue-700 hover:bg-blue-50">
+        Assign
+      </button>
+    </form>
+  );
+}
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -22,6 +45,7 @@ export default function Home() {
   const [noteDate, setNoteDate] = useState(""); // set after mount to avoid server/browser mismatch
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [picks, setPicks] = useState<TodayPick[] | null>(null);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/tasks");
@@ -54,6 +78,11 @@ export default function Home() {
   async function patch(id: number, body: object) {
     await fetch(`/api/tasks/${id}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) });
     await load();
+  }
+
+  async function showToday() {
+    const r = await fetch(`/api/today?date=${todayStr()}`);
+    setPicks(await r.json());
   }
 
   const open = tasks.filter((t) => t.status === "open");
@@ -112,6 +141,9 @@ export default function Home() {
             )}
           </div>
         )}
+        {t.status === "open" && !t.assigned_to && (
+          <OwnerForm onSave={(name) => patch(t.id, { assigned_to: name })} />
+        )}
       </li>
     );
   }
@@ -150,6 +182,29 @@ export default function Home() {
           </button>
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
+      </div>
+
+      <div className="space-y-2">
+        <button
+          onClick={showToday}
+          className="rounded border border-blue-600 px-3 py-2 text-blue-700 hover:bg-blue-50"
+        >
+          What should I do today?
+        </button>
+        {picks && (
+          picks.length ? (
+            <ol className="list-decimal space-y-2 rounded-lg bg-blue-50 p-4 pl-8">
+              {picks.map((p) => (
+                <li key={p.id}>
+                  <p className="font-medium">{p.title}</p>
+                  <p className="text-sm text-gray-700">{p.reasons.join(" · ")}</p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-sm text-gray-600">Nothing open. Enjoy the quiet.</p>
+          )
+        )}
       </div>
 
       <Section title="Needs your attention" items={attention} />
