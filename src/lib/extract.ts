@@ -26,8 +26,25 @@ Rules:
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 
+async function generateWithRetry(
+  args: Parameters<typeof ai.models.generateContent>[0]
+) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await ai.models.generateContent(args);
+    } catch (e) {
+      // 503 = temporary "high demand": wait briefly and try again, up to 2 retries
+      if ((e as { status?: number }).status === 503 && attempt < 2) {
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        continue;
+      }
+      throw e;
+    }
+  }
+}
+
 export async function extract(notes: string, speaker?: string) {
-  const res = await ai.models.generateContent({
+  const res = await generateWithRetry({
     model: MODEL,
     contents: `${buildPrompt(speaker)}\n\nNOTES:\n${notes}`,
     config: {
@@ -37,7 +54,14 @@ export async function extract(notes: string, speaker?: string) {
     },
   });
 
-  const parsed = ExtractionSchema.parse(JSON.parse(res.text ?? "{}"));
+  let json: unknown = null;
+  try { json = JSON.parse(res.text ?? ""); } catch {}
+  const check = ExtractionSchema.safeParse(json);
+  if (!check.success) {
+    console.warn("Model reply didn't match the schema:", res.text);
+    return { summary: "", tasks: [] };
+  }
+  const parsed = check.data;
   const haystack = norm(notes);
 
   // The code decides what's missing and whether quotes are real, not the model.
