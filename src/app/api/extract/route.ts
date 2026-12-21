@@ -9,9 +9,12 @@ function today() {
 }
 
 export async function POST(req: Request) {
-  const { notes, note_date } = await req.json();
+  const { notes, note_date, speaker } = await req.json();
   if (typeof notes !== "string" || !notes.trim()) {
     return Response.json({ error: "notes required" }, { status: 400 });
+  }
+  if (notes.length > 20000) {
+    return Response.json({ error: "Notes too long (max 20,000 characters)" }, { status: 400 });
   }
   const noteDate =
     typeof note_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(note_date)
@@ -19,7 +22,11 @@ export async function POST(req: Request) {
       : today();
 
   try {
-    const result = await extract(notes);
+    const speakerName =
+      typeof speaker === "string"
+        ? speaker.replace(/[\r\n]+/g, " ").trim().slice(0, 40) || undefined
+        : undefined;
+    const result = await extract(notes, speakerName);
     const noteId = saveNote(notes, noteDate, result);
     return Response.json({ note_id: noteId, note_date: noteDate, ...result });
   } catch (e) {

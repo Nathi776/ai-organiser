@@ -28,6 +28,12 @@ The parser handles common phrases including weekdays, ordinal dates such as "the
 
 Date parsing is intentionally limited: other phrasing falls back to the date picker in the interface rather than being guessed.
 
+## Today's Picks
+
+The Today list uses a transparent score: overdue tasks rank highest, followed by tasks due today and tasks due soon. Priority adds to that score (high: 30 points, normal: 10, low: 0), so it can affect the final order. Each pick shows the reasons behind its score, such as how overdue it is, its priority, or whether it still needs an owner.
+
+One limitation is that priority comes from the AI's estimate, and most tasks are marked normal, making it a weak ranking signal. A future improvement could let people set priority manually.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

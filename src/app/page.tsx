@@ -43,6 +43,7 @@ export default function Home() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [notes, setNotes] = useState("");
   const [noteDate, setNoteDate] = useState(""); // set after mount to avoid server/browser mismatch
+  const [speaker, setSpeaker] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [picks, setPicks] = useState<TodayPick[] | null>(null);
@@ -54,6 +55,7 @@ export default function Home() {
 
   useEffect(() => {
     setNoteDate(todayStr());
+    try { setSpeaker(localStorage.getItem("speaker") ?? ""); } catch (e) { console.error("Could not read the saved speaker name.", e); }
     load();
   }, [load]);
 
@@ -63,10 +65,15 @@ export default function Home() {
     try {
       const r = await fetch("/api/extract", {
         method: "POST", headers: JSON_HEADERS,
-        body: JSON.stringify({ notes, note_date: noteDate }),
+        body: JSON.stringify({ notes, note_date: noteDate, speaker }),
       });
-      if (!r.ok) throw new Error((await r.json()).error ?? "Something went wrong");
-      setNotes("");
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error ?? "Something went wrong");
+      if (!data.tasks.length) {
+        setError("No action items found in those notes.");
+      } else {
+        setNotes("");
+      }
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
@@ -167,6 +174,18 @@ export default function Home() {
           value={notes} onChange={(e) => setNotes(e.target.value)}
         />
         <div className="flex items-center gap-3">
+          <label className="text-sm">
+            Your name{" "}
+            <input
+              value={speaker}
+              onChange={(e) => {
+                setSpeaker(e.target.value);
+                try { localStorage.setItem("speaker", e.target.value); } catch (e) { console.error("Could not save the speaker name.", e); }
+              }}
+              placeholder="optional"
+              className="w-28 rounded border border-gray-300 px-2 py-1"
+            />
+          </label>
           <label className="text-sm">
             Notes written on{" "}
             <input

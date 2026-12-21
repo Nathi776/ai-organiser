@@ -1,0 +1,60 @@
+﻿{
+    "note_id":  6,
+    "note_date":  "2026-12-17",
+    "summary":  "Nathi recorded action items from the call with the Mokoena folks, including proposal updates, pricing checks, website photo updates, and a personal reminder.",
+    "tasks":  [
+                  {
+                      "title":  "Send the revised proposal to the Mokoena folks",
+                      "project":  null,
+                      "assigned_to":  "Nathi",
+                      "mentioned_by":  null,
+                      "due_text":  "Thursday",
+                      "source_quote":  "I think I said I\u0027d send them the revised proposal by, uh, Wednesday, no wait, Thursday",
+                      "priority":  "normal",
+                      "quote_verified":  true,
+                      "needs":  [
+
+                                ]
+                  },
+                  {
+                      "title":  "Check the pricing page",
+                      "project":  null,
+                      "assigned_to":  "Zanele",
+                      "mentioned_by":  null,
+                      "due_text":  null,
+                      "source_quote":  "Zanele still has to check the pricing page. Zanele, you\u0027ll do that yeah?",
+                      "priority":  "normal",
+                      "quote_verified":  true,
+                      "needs":  [
+                                    "due_date"
+                                ]
+                  },
+                  {
+                      "title":  "Update the website with the new team photos",
+                      "project":  null,
+                      "assigned_to":  null,
+                      "mentioned_by":  "Bongani",
+                      "due_text":  null,
+                      "source_quote":  "somebody has to, uh, update the website with the new, the new team photos, I think Bongani mentioned it. Not urgent.",
+                      "priority":  "low",
+                      "quote_verified":  true,
+                      "needs":  [
+                                    "owner",
+                                    "due_date"
+                                ]
+                  },
+                  {
+                      "title":  "Call mom about Sunday",
+                      "project":  null,
+                      "assigned_to":  "Nathi",
+                      "mentioned_by":  null,
+                      "due_text":  "Sunday",
+                      "source_quote":  "remind me to call my mom about Sunday",
+                      "priority":  "normal",
+                      "quote_verified":  true,
+                      "needs":  [
+
+                                ]
+                  }
+              ]
+}
