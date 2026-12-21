@@ -42,13 +42,25 @@ export function listTasks(status?: string) {
 
 export function updateTask(
   id: number,
-  patch: { status?: "open" | "done"; due_date?: string | null; assigned_to?: string | null }
+  patch: {
+    status?: "open" | "done";
+    due_date?: string | null;
+    assigned_to?: string | null;
+    title?: string;
+    priority?: "high" | "normal" | "low";
+  }
 ) {
   const sets: string[] = [];
   const vals: (string | number | null)[] = [];
   if (patch.status !== undefined) { sets.push("status = ?"); vals.push(patch.status); }
   if (patch.due_date !== undefined) { sets.push("due_date = ?"); vals.push(patch.due_date); }
   if (patch.assigned_to !== undefined) { sets.push("assigned_to = ?"); vals.push(patch.assigned_to); }
+  if (patch.title !== undefined) { sets.push("title = ?"); vals.push(patch.title); }
+  if (patch.priority !== undefined) { sets.push("priority = ?"); vals.push(patch.priority); }
   if (!sets.length) return false;
   return db.prepare(`UPDATE tasks SET ${sets.join(", ")} WHERE id = ?`).run(...vals, id).changes > 0;
+}
+
+export function deleteTask(id: number): boolean {
+  return db.prepare("DELETE FROM tasks WHERE id = ?").run(id).changes > 0;
 }

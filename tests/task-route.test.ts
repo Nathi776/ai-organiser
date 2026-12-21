@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DELETE, PATCH } from "../src/app/api/tasks/[id]/route";
+import { deleteTask, updateTask } from "@/lib/store";
+
+vi.mock("@/lib/store", () => ({
+  deleteTask: vi.fn(),
+  updateTask: vi.fn(),
+}));
+
+const params = { params: Promise.resolve({ id: "42" }) };
+
+function patch(body: unknown) {
+  return PATCH(
+    new Request("http://localhost/api/tasks/42", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    params
+  );
+}
+
+describe("task route", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("accepts a valid title", async () => {
+    vi.mocked(updateTask).mockReturnValue(true);
+
+    const response = await patch({ title: "Hello" });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(updateTask).toHaveBeenCalledWith(42, { title: "Hello" });
+  });
+
+  it("rejects empty and non-string titles", async () => {
+    expect((await patch({ title: "   " })).status).toBe(400);
+    expect((await patch({ title: 42 })).status).toBe(400);
+    expect(updateTask).not.toHaveBeenCalled();
+  });
+
+  it('accepts "normal" priority and rejects unknown priorities', async () => {
+    vi.mocked(updateTask).mockReturnValue(true);
+
+    const normalResponse = await patch({ priority: "normal" });
+    expect(normalResponse.status).toBe(200);
+    expect(updateTask).toHaveBeenCalledWith(42, { priority: "normal" });
+
+    const urgentResponse = await patch({ priority: "urgent" });
+    expect(urgentResponse.status).toBe(400);
+    expect(await urgentResponse.json()).toEqual({
+      error: "priority must be high, normal, or low",
+    });
+  });
+
+  it("returns 404 when deleting the same task a second time", async () => {
+    vi.mocked(deleteTask).mockReturnValueOnce(true).mockReturnValueOnce(false);
+
+    const request = () => DELETE(
+      new Request("http://localhost/api/tasks/42", { method: "DELETE" }),
+      params
+    );
+    const firstResponse = await request();
+    const secondResponse = await request();
+
+    expect(firstResponse.status).toBe(200);
+    expect(await firstResponse.json()).toEqual({ ok: true });
+    expect(secondResponse.status).toBe(404);
+    expect(await secondResponse.json()).toEqual({ error: "not found" });
+    expect(deleteTask).toHaveBeenNthCalledWith(1, 42);
+    expect(deleteTask).toHaveBeenNthCalledWith(2, 42);
+  });
+});

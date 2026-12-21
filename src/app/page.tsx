@@ -5,12 +5,15 @@ type Candidate = { date: string; label: string; hint?: string };
 type Task = {
   id: number; title: string; assigned_to: string | null; mentioned_by: string | null;
   due_text: string | null; due_date: string | null; source_quote: string;
-  quote_verified: number; status: "open" | "done"; note_date: string; candidates: Candidate[];
+  quote_verified: number; status: "open" | "done"; note_date: string; candidates: Candidate[]; priority: "high" | "normal" | "low";
 };
 type TodayPick = {
   id: number; title: string; assigned_to: string | null; due_date: string | null;
   priority: string; reasons: string[];
 };
+type PatchTask = (id: number, body: object) => Promise<void>;
+type LoadTasks = () => Promise<void>;
+type ReportError = (message: string) => void;
 
 function OwnerForm({ onSave }: { onSave: (name: string) => void }) {
   const [name, setName] = useState("");
@@ -39,6 +42,198 @@ function todayStr() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Something went wrong";
+}
+
+function Card({ t, patch, load, onError }: {
+  t: Task;
+  patch: PatchTask;
+  load: LoadTasks;
+  onError: ReportError;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(t.title);
+
+  async function runPatch(body: object) {
+    try {
+      await patch(t.id, body);
+      return true;
+    } catch (error) {
+      onError(errorMessage(error));
+      return false;
+    }
+  }
+
+  async function saveTitle() {
+    const trimmed = titleDraft.trim();
+    if (!trimmed || trimmed === t.title || await runPatch({ title: trimmed })) {
+      setEditing(false);
+    }
+  }
+
+  function cancelEdit() {
+    setTitleDraft(t.title);
+    setEditing(false);
+  }
+
+  async function removeTask() {
+    try {
+      const response = await fetch(`/api/tasks/${t.id}`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not delete task");
+      await load();
+    } catch (error) {
+      onError(errorMessage(error));
+    }
+  }
+
+  return (
+    <li className="rounded-lg border border-gray-300 p-3 space-y-2">
+      <div className="flex items-start gap-3">
+        <input
+          type="checkbox"
+          className="mt-1.5 h-4 w-4"
+          checked={t.status === "done"}
+          onChange={(e) => void runPatch({ status: e.target.checked ? "done" : "open" })}
+        />
+
+        <div className="flex-1 space-y-1">
+          {editing ? (
+            <input
+              autoFocus
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void saveTitle();
+                if (e.key === "Escape") cancelEdit();
+              }}
+              className="w-full rounded border border-blue-400 px-2 py-1 font-medium"
+            />
+          ) : (
+            <div className="flex items-center gap-2">
+              <p className={`font-medium ${t.status === "done" ? "line-through text-gray-500" : ""}`}>
+                {t.title}
+              </p>
+              {t.status === "open" && (
+                <button
+                  onClick={() => {
+                    setTitleDraft(t.title);
+                    setEditing(true);
+                  }}
+                  className="text-xs text-blue-600 hover:underline"
+                >
+                  Edit
+                </button>
+              )}
+            </div>
+          )}
+
+          <p className="text-sm text-gray-600">
+            {t.assigned_to ? `Owner: ${t.assigned_to}` : "⚠ No owner"}
+            {t.mentioned_by ? ` · raised by ${t.mentioned_by}` : ""}
+            {t.due_date ? ` · due ${t.due_date}` : ""}
+          </p>
+
+          <p className="text-sm italic text-gray-500">&ldquo;{t.source_quote}&rdquo;</p>
+
+          {!t.quote_verified && (
+            <p className="text-sm text-red-600">⚠ Quote not found in the notes. Check this task.</p>
+          )}
+
+          {t.status === "open" && (
+            <div className="pt-1">
+              <label className="text-xs text-gray-500 mr-2">Priority:</label>
+              <select
+                value={t.priority}
+                onChange={(e) =>
+                  void runPatch({ priority: e.target.value as "high" | "normal" | "low" })
+                }
+                className="rounded border border-gray-300 px-2 py-0.5 text-sm"
+              >
+                <option value="high">High</option>
+                <option value="normal">Normal</option>
+                <option value="low">Low</option>
+              </select>
+            </div>
+          )}
+        </div>
+
+        <button
+          onClick={() => {
+            if (window.confirm("Delete this task?")) void removeTask();
+          }}
+          className="text-gray-400 hover:text-red-600 text-sm leading-none"
+          title="Delete task"
+        >
+          ✕
+        </button>
+      </div>
+
+      {t.status === "open" && !t.due_date && (
+        <div className="ml-7 space-y-1">
+          <p className="text-sm">
+            {t.due_text ? (
+              <>They said <b>&ldquo;{t.due_text}&rdquo;</b>. Which date?</>
+            ) : (
+              "No deadline mentioned."
+            )}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {t.candidates.map((c) => (
+              <button
+                key={c.date}
+                title={c.hint}
+                onClick={() => void runPatch({ due_date: c.date })}
+                className="rounded border border-blue-500 px-2 py-1 text-sm text-blue-700 hover:bg-blue-50"
+              >
+                {c.label}{c.hint ? " ⚠" : ""}
+              </button>
+            ))}
+            <input
+              type="date"
+              aria-label="Pick a date"
+              className="rounded border border-gray-300 px-2 py-1 text-sm"
+              onChange={(e) => e.target.value && void runPatch({ due_date: e.target.value })}
+            />
+          </div>
+          {t.candidates.some((c) => c.hint) && (
+            <p className="text-xs text-amber-700">
+              {t.candidates
+                .filter((c) => c.hint)
+                .map((c) => `${c.label}: ${c.hint}`)
+                .join(" | ")}
+            </p>
+          )}
+        </div>
+      )}
+
+      {t.status === "open" && !t.assigned_to && (
+        <OwnerForm onSave={(name) => void runPatch({ assigned_to: name })} />
+      )}
+    </li>
+  );
+}
+
+function Section({ title, items, patch, load, onError }: {
+  title: string;
+  items: Task[];
+  patch: PatchTask;
+  load: LoadTasks;
+  onError: ReportError;
+}) {
+  return items.length ? (
+    <section className="space-y-2">
+      <h2 className="font-semibold">{title} ({items.length})</h2>
+      <ul className="space-y-2">
+        {items.map((t) => (
+          <Card key={t.id} t={t} patch={patch} load={load} onError={onError} />
+        ))}
+      </ul>
+    </section>
+  ) : null;
+}
+
 export default function Home() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [notes, setNotes] = useState("");
@@ -50,13 +245,15 @@ export default function Home() {
 
   const load = useCallback(async () => {
     const r = await fetch("/api/tasks");
-    setTasks(await r.json());
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error ?? "Could not load tasks");
+    setTasks(data);
   }, []);
 
   useEffect(() => {
     setNoteDate(todayStr());
     try { setSpeaker(localStorage.getItem("speaker") ?? ""); } catch (e) { console.error("Could not read the saved speaker name.", e); }
-    load();
+    load().catch((error) => setError(errorMessage(error)));
   }, [load]);
 
   async function submit() {
@@ -83,7 +280,13 @@ export default function Home() {
   }
 
   async function patch(id: number, body: object) {
-    await fetch(`/api/tasks/${id}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) });
+    const response = await fetch(`/api/tasks/${id}`, {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error ?? "Could not update task");
     await load();
   }
 
@@ -96,72 +299,6 @@ export default function Home() {
   const attention = open.filter((t) => !t.due_date || !t.assigned_to);
   const ready = open.filter((t) => t.due_date && t.assigned_to);
   const done = tasks.filter((t) => t.status === "done");
-
-  function Card({ t }: { t: Task }) {
-    return (
-      <li className="rounded-lg border border-gray-300 p-3 space-y-2">
-        <div className="flex items-start gap-3">
-          <input
-            type="checkbox" className="mt-1.5 h-4 w-4"
-            checked={t.status === "done"}
-            onChange={(e) => patch(t.id, { status: e.target.checked ? "done" : "open" })}
-          />
-          <div className="flex-1">
-            <p className={t.status === "done" ? "line-through text-gray-500" : "font-medium"}>{t.title}</p>
-            <p className="text-sm text-gray-600">
-              {t.assigned_to ? `Owner: ${t.assigned_to}` : "⚠ No owner"}
-              {t.mentioned_by ? ` · raised by ${t.mentioned_by}` : ""}
-              {t.due_date ? ` · due ${t.due_date}` : ""}
-            </p>
-            <p className="text-sm italic text-gray-500">&ldquo;{t.source_quote}&rdquo;</p>
-            {!t.quote_verified && (
-              <p className="text-sm text-red-600">⚠ Quote not found in the notes. Check this task.</p>
-            )}
-          </div>
-        </div>
-
-        {t.status === "open" && !t.due_date && (
-          <div className="ml-7 space-y-1">
-            <p className="text-sm">
-              {t.due_text ? <>They said <b>&ldquo;{t.due_text}&rdquo;</b>. Which date?</> : "No deadline mentioned."}
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              {t.candidates.map((c) => (
-                <button
-                  key={c.date} title={c.hint}
-                  onClick={() => patch(t.id, { due_date: c.date })}
-                  className="rounded border border-blue-500 px-2 py-1 text-sm text-blue-700 hover:bg-blue-50"
-                >
-                  {c.label}{c.hint ? " ⚠" : ""}
-                </button>
-              ))}
-              <input
-                type="date" aria-label="Pick a date"
-                className="rounded border border-gray-300 px-2 py-1 text-sm"
-                onChange={(e) => e.target.value && patch(t.id, { due_date: e.target.value })}
-              />
-            </div>
-            {t.candidates.some((c) => c.hint) && (
-              <p className="text-xs text-amber-700">
-                {t.candidates.filter((c) => c.hint).map((c) => `${c.label}: ${c.hint}`).join(" | ")}
-              </p>
-            )}
-          </div>
-        )}
-        {t.status === "open" && !t.assigned_to && (
-          <OwnerForm onSave={(name) => patch(t.id, { assigned_to: name })} />
-        )}
-      </li>
-    );
-  }
-
-  const Section = ({ title, items }: { title: string; items: Task[] }) =>
-    items.length ? (
-      <section className="space-y-2">
-        <h2 className="font-semibold">{title} ({items.length})</h2>
-        <ul className="space-y-2">{items.map((t) => <Card key={t.id} t={t} />)}</ul>
-      </section>
-    ) : null;
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-6">
@@ -226,9 +363,9 @@ export default function Home() {
         )}
       </div>
 
-      <Section title="Needs your attention" items={attention} />
-      <Section title="Ready" items={ready} />
-      <Section title="Done" items={done} />
+      <Section title="Needs your attention" items={attention} patch={patch} load={load} onError={setError} />
+      <Section title="Ready" items={ready} patch={patch} load={load} onError={setError} />
+      <Section title="Done" items={done} patch={patch} load={load} onError={setError} />
       {!tasks.length && <p className="text-gray-500">No tasks yet. Paste some notes above.</p>}
     </main>
   );

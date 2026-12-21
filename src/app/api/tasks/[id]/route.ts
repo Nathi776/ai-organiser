@@ -1,4 +1,4 @@
-import { updateTask } from "@/lib/store";
+import { deleteTask, updateTask } from "@/lib/store";
 
 export async function PATCH(
   req: Request,
@@ -10,6 +10,8 @@ export async function PATCH(
     status?: "open" | "done";
     due_date?: string | null;
     assigned_to?: string | null;
+    title?: string;
+    priority?: "high" | "normal" | "low";
   } = {};
 
   if (body.status !== undefined) {
@@ -28,8 +30,29 @@ export async function PATCH(
     const name = body.assigned_to?.trim().slice(0, 80);
     patch.assigned_to = name ? name : null;
   }
+  if (body.title !== undefined) {
+    if (typeof body.title !== "string" || !body.title.trim())
+      return Response.json({ error: "title must be a non-empty string" }, { status: 400 });
+    patch.title = body.title.trim().slice(0, 200);
+  }
+  if (body.priority !== undefined) {
+    if (!["high", "normal", "low"].includes(body.priority))
+      return Response.json({ error: "priority must be high, normal, or low" }, { status: 400 });
+    patch.priority = body.priority;
+  }
 
   return updateTask(Number(id), patch)
+    ? Response.json({ ok: true })
+    : Response.json({ error: "not found" }, { status: 404 });
+}
+
+export async function DELETE(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  const deleted = deleteTask(Number(id));
+  return deleted
     ? Response.json({ ok: true })
     : Response.json({ error: "not found" }, { status: 404 });
 }
