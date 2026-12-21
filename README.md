@@ -39,7 +39,18 @@ Open http://localhost:3000. The first load is slow because Next compiles on dema
 
 ## How I used AI to build it
 
-[YOUR WORDS: which tools you used, what you asked them for, what you wrote or changed yourself, and how you checked the results. For example: I built this in a chat with Claude, working in five sessions and pasting terminal output back to debug. Be specific about what you understood and decided versus what you copied.]
+## How I used AI to build it
+
+I built this in a single long conversation with Claude, working in sessions: extraction, storage, dates, UI, then hardening. Claude wrote most of the code. My part was running it on my Windows machine, testing it, and bringing the real errors back to fix.
+
+What I decided myself: that a person saying "the invoice needs sorting" isn't its owner, so `mentioned_by` and `assigned_to` are separate fields, and that "next Friday" should ask me to confirm a date and not guess one.
+
+How I checked the AI's work:
+- I ran the extraction on three note sets and checked the output against what I expected, which exposed problems (see below).
+- I tried junk input (`hello`, gibberish, notes with no actions).
+- When something failed, I read the terminal error before accepting any explanation. The gibberish "failure" turned out to be a temporary 503 from Gemini, not what the AI first assumed.
+
+I read through the code afterwards until I could explain each part: [only keep this line once it's true].
 
 The app also uses Gemini (`gemini-3.5-flash-lite`, set in `.env.local`) at runtime for extraction only.
 

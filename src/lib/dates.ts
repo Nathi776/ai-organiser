@@ -20,9 +20,9 @@ const parse = (iso: string) => {
 const fmt = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86400000);
 
-// Next occurrence of a weekday strictly after `from`
+// First occurrence of a weekday on or after `from` (returns `from` itself if it already is that weekday)
 const nextWeekday = (from: Date, wd: number) =>
-  addDays(from, ((wd - from.getUTCDay() + 7) % 7) || 7);
+  addDays(from, (wd - from.getUTCDay() + 7) % 7);
 
 function nextMonthDay(base: Date, month: number, day: number) {
   for (let y = base.getUTCFullYear(); y <= base.getUTCFullYear() + 1; y++) {
@@ -75,8 +75,14 @@ export function dueCandidates(dueText: string | null, noteDate: string): Candida
   } else if ((m = t.match(WEEKDAY))) {
     const wd = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(m[1].slice(0, 3));
     const first = nextWeekday(base, wd);
-    found.push(first);
-    if (/\bnext\b/.test(t)) found.push(addDays(first, 7)); // "next Friday" is ambiguous: offer both
+    const isNext = /\bnext\b/.test(t);
+    if (isNext && first.getTime() === base.getTime()) {
+      // "next Thursday" written on a Thursday can't mean today
+      found.push(addDays(first, 7));
+    } else {
+      found.push(first);
+      if (isNext) found.push(addDays(first, 7)); // "next Friday" is ambiguous: offer both
+    }
   }
 
   const extra = /\bbefore\b/.test(t) ? '"before" can mean the day earlier' : undefined;
