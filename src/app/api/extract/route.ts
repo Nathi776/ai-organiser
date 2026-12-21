@@ -10,7 +10,7 @@ function today() {
 
 export async function POST(req: Request) {
   const { notes, note_date, speaker } = await req.json();
-  if (typeof notes !== "string" || !notes.trim()) {
+  if (typeof notes !== "string" | | !notes.trim()) {
     return Response.json({ error: "notes required" }, { status: 400 });
   }
   if (notes.length > 20000) {
