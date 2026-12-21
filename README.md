@@ -1,50 +1,75 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI Organiser
 
-## Getting Started
+Paste messy notes (meeting notes, a voice-note transcript) and get a summary plus action items. Tasks are kept in one place, and the app asks you to fix anything it can't be sure about, such as a missing owner or an ambiguous date.
 
-First, run the development server:
+Built for The Innoverse Junior Developer mini project.
+
+## How to run it
+
+Needs Node.js 20.9 or newer and a free Gemini API key from https://aistudio.google.com/apikey.
 
 ```bash
+git clone <https://github.com/Nathi776/ai-organiser.git>
+cd ai-organiser
+npm install
+cp .env.example .env.local     # on Windows PowerShell: Copy-Item .env.example .env.local
+# open .env.local and paste your key after GEMINI_API_KEY=
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. The first load is slow because Next compiles on demand. The SQLite database (`organiser.db`) is created automatically on first run. There is no live link: SQLite needs a writable disk, which most free hosts don't give.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## What it does
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Extract:** summary plus tasks, each with owner, who raised it, the exact deadline wording, priority, and the sentence it came from.
+- **Keep organised:** every task is saved in SQLite across all notes, grouped into "Needs your attention", "Ready" and "Done", with a checkbox to mark tasks done.
+- **Fix gaps:** assign an owner, or confirm a date from candidates.
+- **"What should I do today?":** the top 3 open tasks, each with the reasons it was picked.
+- **Your name (optional):** tells the AI who "I" is in voice notes.
 
-## Date Handling
+## Decisions I made, and why
 
-The AI model extracts deadline wording, but it never produces a date. The application converts supported due-date phrases into ISO dates in `src/lib/dates.ts` using plain TypeScript code. This makes date resolution predictable and independent of the model.
+1. **The AI never produces dates.** It copies the phrase ("next Friday") and plain code (`src/lib/dates.ts`) turns it into candidates from the note's date. Models are unreliable at date arithmetic, and code is predictable and testable. Ambiguous phrases offer both options and flag public holidays: "next Friday" written on 17 Dec 2026 offers 18 Dec and 25 Dec, which is Christmas Day.
+2. **No guessing owners.** Someone saying "the invoice needs sorting" doesn't make them its owner, so `mentioned_by` and `assigned_to` are separate fields. If the text doesn't say who does it, the owner is empty and the UI asks.
+3. **Every task shows its source sentence, checked by code.** If the quoted sentence isn't actually in the notes, the task is flagged. This catches invented tasks.
+4. **The code decides what's missing, not the AI.** `needs` is computed from empty fields.
+5. **"Today" is a scoring rule, not AI.** Overdue > due today > due soon > priority, with the reasons shown. It is predictable and I can explain every pick.
+6. **SQLite, run locally.** One file, no setup, and notes plus tasks are saved in one transaction.
+7. **Empty results aren't saved**, so junk input doesn't leave empty records.
 
-The parser handles common phrases including weekdays, ordinal dates such as "the 30th", named dates such as "5 January", "tomorrow", and "end of month". It also accounts for fixed South African public holidays and weekends.
+## How I used AI to build it
 
-Date parsing is intentionally limited: other phrasing falls back to the date picker in the interface rather than being guessed.
+[YOUR WORDS: which tools you used, what you asked them for, what you wrote or changed yourself, and how you checked the results. For example: I built this in a chat with Claude, working in five sessions and pasting terminal output back to debug. Be specific about what you understood and decided versus what you copied.]
 
-## Today's Picks
+The app also uses Gemini (`gemini-3.5-flash-lite`, set in `.env.local`) at runtime for extraction only.
 
-The Today list uses a transparent score: overdue tasks rank highest, followed by tasks due today and tasks due soon. Priority adds to that score (high: 30 points, normal: 10, low: 0), so it can affect the final order. Each pick shows the reasons behind its score, such as how overdue it is, its priority, or whether it still needs an owner.
+## One place the AI got it wrong
 
-One limitation is that priority comes from the AI's estimate, and most tasks are marked normal, making it a weak ranking signal. A future improvement could let people set priority manually.
+[PICK ONE and tell it in your words. Options that really happened:]
 
-## Learn More
+- **Voice-note extraction.** The first run on `samples/03-voice-note.txt` wrongly put "Not urgent" in the deadline field and silently dropped "remind me to call my mom". I tightened the prompt (urgency words aren't deadlines, personal reminders are tasks, self-corrections use the last version, "I" refers to the speaker) and re-ran it. The fixed output is in `samples/`.
+- **Misdiagnosing an error.** Gibberish input showed "Extraction failed". I first assumed the model's reply was malformed, but the terminal showed a temporary 503 "high demand" from Gemini. I added retries, a clear "AI is busy" message, and validation so an unreadable reply counts as "no tasks found".
+- **A retired model name.** The model name the AI suggested had been retired for new accounts. The API error named the replacement, so I switched and made the model configurable through an environment variable.
 
-To learn more about Next.js, take a look at the following resources:
+## Testing
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Three sample notes are in `samples/`, each with the notes (`.txt`) and what the app returned (`.json`):
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. `01-thabo-invoice`: no owner, an ambiguous "next Friday", "someone should".
+2. `02-sipho-nomsa-logo`: clear owners, a vague "at some point", chit-chat that shouldn't become a task.
+3. `03-voice-note`: um/uh filler, a self-correction (Wednesday, no wait, Thursday), a cancelled task, a personal reminder.
 
-## Deploy on Vercel
+I also tried `hello`, `asdf qwer zxcv`, and notes with no actions. Each gives "No action items found". There are no automated tests yet.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## What doesn't work yet
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `dates.ts` handles common phrasings only (weekdays, "the 30th", "5 January", "tomorrow", "end of month"). Anything else falls back to the date picker.
+- If a note written on a Thursday says "Thursday", it offers next week's Thursday, not today.
+- Only fixed-date South African public holidays are flagged. Good Friday and Easter Monday aren't.
+- Extraction isn't fully deterministic: the `project` field sometimes changes between runs on the same note.
+- `priority` is the AI's guess and is mostly "normal", so it's a weak signal in Today.
+- No editing of titles, no deleting, and no login. It is single-user.
+
+## What I'd improve with more time
+
+[YOUR WORDS: what you'd build next, in your order. Ideas: automated tests for `dates.ts`, setting priority by hand, answering questions about past notes, editing and deleting tasks, a live deployment with a hosted database.]
