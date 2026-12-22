@@ -76,9 +76,9 @@ I also tried `hello`, `asdf qwer zxcv`, and notes with no actions. Each gives "N
 
 ## What doesn't work yet
 
-- `dates.ts` handles common phrasings only (weekdays, "the 30th", "5 January", "tomorrow", "end of month"). Anything else falls back to the date picker.
-- If a note written on a Thursday says "Thursday", it offers next week's Thursday, not today.
-- Only fixed-date South African public holidays are flagged. Good Friday and Easter Monday aren't.
+- `dates.ts` supports weekdays, named dates, "today"/"tomorrow", "end of month", numeric offsets in days or weeks (number words one to ten), "within" offsets, "Friday next week", and "in 2 weeks on Friday". "Next week" offers Monday, the same weekday, and Friday as candidates. Other phrasing falls back to the date picker.
+- A weekday phrase matching the note's date means today; an explicit "next [weekday]" means a later occurrence.
+- Offsets in months or years, such as "in 2 months", are not supported. Only fixed-date South African public holidays are flagged; floating holidays such as Good Friday and Easter Monday aren't.
 - Extraction isn't fully deterministic: the `project` field sometimes changes between runs on the same note.
 - `priority` is the AI's guess and is mostly "normal", so it's a weak signal in Today.
 - No editing of titles, no deleting, and no login. It is single-user.

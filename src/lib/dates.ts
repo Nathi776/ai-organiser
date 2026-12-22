@@ -41,9 +41,34 @@ function nextDayOfMonth(base: Date, day: number) {
 }
 
 const WEEKDAY = /\b(sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?)\b/;
+const AMOUNT = "(\\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)";
+const NUMBER_WORDS: Record<string, number> = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
 const MONTH = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 const DAY_THEN_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?${MONTH}\\b`);
 const MONTH_THEN_DAY = new RegExp(`\\b${MONTH}\\s+(\\d{1,2})\\b`);
+const RELATIVE_WEEKDAY = new RegExp(`\\bin\\s+${AMOUNT}\\s+(days?|weeks?)\\s+on\\s+${WEEKDAY.source}`);
+const RELATIVE_OFFSET = new RegExp(`\\bin\\s+${AMOUNT}\\s+(days?|weeks?)\\b`);
+const RELATIVE_WITHIN = new RegExp(`\\bwithin\\s+${AMOUNT}\\s+(days?|weeks?)\\b`);
+const UNSUPPORTED_RELATIVE = /\b(?:in|within)\b.*\b(?:days?|weeks?|months?|years?)\b/;
+
+function relativeOffset(amount: string, unit: string): number | null {
+  const count = NUMBER_WORDS[amount] ?? (/^\d+$/.test(amount) ? Number(amount) : null);
+  const isWeeks = unit.startsWith("week");
+  if (count === null || count < 1 || count > (isWeeks ? 52 : 365)) return null;
+  return count * (isWeeks ? 7 : 1);
+}
+
+function weekdayIndex(weekday: string) {
+  return ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(weekday.slice(0, 3));
+}
+
+function nextWeekMonday(base: Date) {
+  const offset = (1 - base.getUTCDay() + 7) % 7 || 7;
+  return addDays(base, offset);
+}
 
 /** Turns a phrase like "next Friday" into zero or more candidate dates. */
 export function dueCandidates(dueText: string | null, noteDate: string): Candidate[] {
@@ -53,7 +78,33 @@ export function dueCandidates(dueText: string | null, noteDate: string): Candida
   const found: Date[] = [];
 
   let m: RegExpMatchArray | null;
-  if ((m = t.match(/\b(\d{4})-(\d{2})-(\d{2})\b/))) {
+  if ((m = t.match(RELATIVE_WEEKDAY))) {
+    const offset = relativeOffset(m[1], m[2]);
+    if (offset !== null) {
+      // An explicit weekday means the first matching day on or after the relative offset.
+      found.push(nextWeekday(addDays(base, offset), weekdayIndex(m[3])));
+    }
+  } else if ((m = t.match(RELATIVE_OFFSET))) {
+    const offset = relativeOffset(m[1], m[2]);
+    if (offset !== null) found.push(addDays(base, offset));
+  } else if ((m = t.match(RELATIVE_WITHIN))) {
+    const offset = relativeOffset(m[1], m[2]);
+    if (offset !== null) found.push(addDays(base, offset));
+  } else if (UNSUPPORTED_RELATIVE.test(t)) {
+    return [];
+  } else if (/\bend of (the )?next week\b/.test(t)) {
+    found.push(addDays(nextWeekMonday(base), 4));
+  } else if ((m = t.match(WEEKDAY)) && /\bnext week\b/.test(t)) {
+    const monday = nextWeekMonday(base);
+    found.push(addDays(monday, (weekdayIndex(m[1]) + 6) % 7));
+  } else if (/\bnext week\b/.test(t)) {
+    const monday = nextWeekMonday(base);
+    const sameWeekday = addDays(base, 7);
+    const friday = addDays(monday, 4);
+    // "Next week" is ambiguous: offer Monday, the same weekday, and Friday, deduplicated.
+    found.push(...new Map([monday, sameWeekday, friday].map((date) => [fmt(date), date])).values());
+    found.sort((a, b) => a.getTime() - b.getTime());
+  } else if ((m = t.match(/\b(\d{4})-(\d{2})-(\d{2})\b/))) {
     found.push(parse(m[0]));
   } else if (/\btoday\b/.test(t)) {
     found.push(base);
@@ -73,7 +124,7 @@ export function dueCandidates(dueText: string | null, noteDate: string): Candida
     const d = nextDayOfMonth(base, Number(m[1]));
     if (d) found.push(d);
   } else if ((m = t.match(WEEKDAY))) {
-    const wd = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(m[1].slice(0, 3));
+    const wd = weekdayIndex(m[1]);
     const first = nextWeekday(base, wd);
     const isNext = /\bnext\b/.test(t);
     if (isNext && first.getTime() === base.getTime()) {
@@ -85,7 +136,11 @@ export function dueCandidates(dueText: string | null, noteDate: string): Candida
     }
   }
 
-  const extra = /\bbefore\b/.test(t) ? '"before" can mean the day earlier' : undefined;
+  const extra = /\bbefore\b/.test(t)
+    ? '"before" can mean the day earlier'
+    : /\bwithin\b/.test(t)
+      ? '"within" can mean any day earlier'
+      : undefined;
 
   return found.map((d) => {
     const hints: string[] = [];
