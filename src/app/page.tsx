@@ -1,12 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-
-type Candidate = { date: string; label: string; hint?: string };
-type Task = {
-  id: number; title: string; project: string | null; assigned_to: string | null; mentioned_by: string | null;
-  due_text: string | null; due_date: string | null; source_quote: string;
-  quote_verified: number; status: "open" | "done"; note_date: string; candidates: Candidate[]; priority: "high" | "normal" | "low";
-};
+import { filterTasks, retainOwnerFilter } from "@/lib/filter";
+import type { Task } from "@/lib/types";
 type TodayPick = {
   id: number; title: string; assigned_to: string | null; due_date: string | null;
   priority: string; reasons: string[];
@@ -315,6 +310,8 @@ export default function Home() {
   const [notes, setNotes] = useState("");
   const [selectedNoteDate, setSelectedNoteDate] = useState<string | null>(null);
   const noteDate = selectedNoteDate ?? today;
+  const [owner, setOwner] = useState("all");
+  const [query, setQuery] = useState("");
   const [speakerOverride, setSpeakerOverride] = useState<string | null>(null);
   const speaker = speakerOverride ?? savedSpeaker;
   const [busy, setBusy] = useState(false);
@@ -323,9 +320,13 @@ export default function Home() {
 
   const load = useCallback(async () => {
     const r = await fetch("/api/tasks");
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.error ?? "Could not load tasks");
+    if (!r.ok) {
+      const data = await r.json() as { error?: string };
+      throw new Error(data.error ?? "Could not load tasks");
+    }
+    const data = await r.json() as Task[];
     setTasks(data);
+    setOwner((current) => retainOwnerFilter(data, current));
     setPicks(null);
   }, []);
 
@@ -333,12 +334,17 @@ export default function Home() {
     let active = true;
     fetch("/api/tasks")
       .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error ?? "Could not load tasks");
-        return data;
+        if (!response.ok) {
+          const data = await response.json() as { error?: string };
+          throw new Error(data.error ?? "Could not load tasks");
+        }
+        return await response.json() as Task[];
       })
       .then((data) => {
-        if (active) setTasks(data);
+        if (active) {
+          setTasks(data);
+          setOwner((current) => retainOwnerFilter(data, current));
+        }
       })
       .catch((error) => {
         if (active) setError(errorMessage(error));
@@ -396,10 +402,18 @@ export default function Home() {
     }
   }
 
-  const open = tasks.filter((t) => t.status === "open");
+  const ownerNames = tasks.reduce<string[]>((names, task) => {
+    const name = task.assigned_to?.trim();
+    if (name && !names.some((existing) => existing.toLowerCase() === name.toLowerCase())) {
+      names.push(name);
+    }
+    return names;
+  }, []).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  const visible = filterTasks(tasks, { owner, query });
+  const open = visible.filter((t) => t.status === "open");
   const attention = open.filter((t) => !t.due_date || !t.assigned_to);
   const ready = open.filter((t) => t.due_date && t.assigned_to);
-  const done = tasks.filter((t) => t.status === "done");
+  const done = visible.filter((t) => t.status === "done");
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-6">
@@ -464,9 +478,41 @@ export default function Home() {
         )}
       </div>
 
+      {tasks.length > 0 && <div className="flex flex-wrap gap-3">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search tasks..."
+          aria-label="Search tasks"
+          className="min-w-0 flex-1 rounded border border-gray-300 px-3 py-2"
+        />
+        <select
+          value={owner}
+          onChange={(e) => setOwner(e.target.value)}
+          aria-label="Filter by owner"
+          className="rounded border border-gray-300 px-3 py-2"
+        >
+          <option value="all">All owners</option>
+          <option value="unassigned">Unassigned</option>
+          {ownerNames.map((name) => <option key={name.toLowerCase()} value={name}>{name}</option>)}
+        </select>
+      </div>}
+
       <Section title="Needs your attention" items={attention} patch={patch} load={load} onError={setError} />
       <Section title="Ready" items={ready} patch={patch} load={load} onError={setError} />
       <Section title="Done" items={done} patch={patch} load={load} onError={setError} />
+      {tasks.length > 0 && !visible.length && (
+        <div className="space-y-2 text-gray-600">
+          <p>No tasks match your filter.</p>
+          <button
+            onClick={() => { setOwner("all"); setQuery(""); }}
+            className="rounded border border-blue-500 px-3 py-1 text-sm text-blue-700 hover:bg-blue-50"
+          >
+            Clear filters
+          </button>
+        </div>
+      )}
       {!tasks.length && <p className="text-gray-500">No tasks yet. Paste some notes above.</p>}
     </main>
   );

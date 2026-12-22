@@ -36,6 +36,8 @@ Open http://localhost:3000. The first load is slow because Next compiles on dema
 5. **"Today" is a scoring rule, not AI.** Overdue > due today > due soon > priority, with the reasons shown. It is predictable and I can explain every pick.
 6. **SQLite, run locally.** One file, no setup, and notes plus tasks are saved in one transaction.
 7. **Empty results aren't saved**, so junk input doesn't leave empty records.
+8. **Search and owner filters run in the browser.** The task list is small, so filtering needs no extra server request. Search covers title, project, owner, and source quote; it intentionally excludes who mentioned the task and the raw due-date wording. If the selected owner's last task is reassigned or deleted, the filter resets to "All". Today picks stay global rather than following the current filters, so the daily recommendation isn't accidentally narrowed by a search.
+9. **Browser-only defaults avoid hydration mismatches.** The server can't know the visitor's local date or saved speaker name, so `useSyncExternalStore` supplies an empty server snapshot and reads those values in the browser after hydration. This also avoids setting those defaults synchronously inside an effect.
 
 ## How I used AI to build it
 
@@ -70,7 +72,7 @@ Three sample notes are in `samples/`, each with the notes (`.txt`) and what the 
 2. `02-sipho-nomsa-logo`: clear owners, a vague "at some point", chit-chat that shouldn't become a task.
 3. `03-voice-note`: um/uh filler, a self-correction (Wednesday, no wait, Thursday), a cancelled task, a personal reminder.
 
-I also tried `hello`, `asdf qwer zxcv`, and notes with no actions. Each gives "No action items found". There are no automated tests yet.
+I also tried `hello`, `asdf qwer zxcv`, and notes with no actions. Each gives "No action items found". Automated tests cover date parsing, task filtering, and task API validation; run them with `npm test`.
 
 ## What doesn't work yet
 
