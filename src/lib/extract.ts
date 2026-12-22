@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ExtractionSchema } from "./schema";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
 
 const buildPrompt = (speaker?: string) => `Extract a short summary and the action items from the notes below.
 Rules:

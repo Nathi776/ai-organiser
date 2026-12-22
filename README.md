@@ -9,7 +9,7 @@ Built for The Innoverse Junior Developer mini project.
 Needs Node.js 20.9 or newer and a free Gemini API key from https://aistudio.google.com/apikey.
 
 ```bash
-git clone <https://github.com/Nathi776/ai-organiser.git>
+git clone git clone https://github.com/Nathi776/ai-organiser.git
 cd ai-organiser
 npm install
 cp .env.example .env.local     # on Windows PowerShell: Copy-Item .env.example .env.local
@@ -41,8 +41,6 @@ Open http://localhost:3000. The first load is slow because Next compiles on dema
 
 ## How I used AI to build it
 
-## How I used AI to build it
-
 I built this in a single long conversation with Claude, working in sessions: extraction, storage, dates, UI, then hardening. Claude wrote most of the code. My part was running it on my Windows machine, testing it, and bringing the real errors back to fix.
 
 What I decided myself: that a person saying "the invoice needs sorting" isn't its owner, so `mentioned_by` and `assigned_to` are separate fields, and that "next Friday" should ask me to confirm a date and not guess one.
@@ -66,22 +64,25 @@ The app also uses Gemini (`gemini-3.5-flash-lite`, set in `.env.local`) at runti
 
 ## Testing
 
+Run `npm test` for the automated tests (Vitest): date parsing, the task API validation, and the owner/search filter.
+
 Three sample notes are in `samples/`, each with the notes (`.txt`) and what the app returned (`.json`):
 
 1. `01-thabo-invoice`: no owner, an ambiguous "next Friday", "someone should".
 2. `02-sipho-nomsa-logo`: clear owners, a vague "at some point", chit-chat that shouldn't become a task.
 3. `03-voice-note`: um/uh filler, a self-correction (Wednesday, no wait, Thursday), a cancelled task, a personal reminder.
 
-I also tried `hello`, `asdf qwer zxcv`, and notes with no actions. Each gives "No action items found". Automated tests cover date parsing, task filtering, and task API validation; run them with `npm test`.
+I also tried `hello`, `asdf qwer zxcv`, and notes with no actions. Each gives "No action items found".
 
 ## What doesn't work yet
 
-- `dates.ts` supports weekdays, named dates, "today"/"tomorrow", "end of month", numeric offsets in days or weeks (number words one to ten), "within" offsets, "Friday next week", and "in 2 weeks on Friday". "Next week" offers Monday, the same weekday, and Friday as candidates. Other phrasing falls back to the date picker.
-- A weekday phrase matching the note's date means today; an explicit "next [weekday]" means a later occurrence.
-- Offsets in months or years, such as "in 2 months", are not supported. Only fixed-date South African public holidays are flagged; floating holidays such as Good Friday and Easter Monday aren't.
-- Extraction isn't fully deterministic: the `project` field sometimes changes between runs on the same note.
-- `priority` is the AI's guess and is mostly "normal", so it's a weak signal in Today.
-- No editing of titles, no deleting, and no login. It is single-user.
+- Date parsing covers common phrases only: weekdays, "the 30th", "5 January", "tomorrow", "end of month", "in 3 days / 2 weeks", and "next week". Anything else falls back to the date picker. Months and years ("in 2 months") are not supported.
+- A weekday on the same day means today. "Next Thursday" written on a Thursday means the following week.
+- Only fixed-date South African public holidays are flagged. Good Friday and Easter Monday aren't.
+- Extraction isn't fully deterministic. The AI's guess at `project` can differ between runs, so you can correct it in the app.
+- The AI's `priority` is mostly "normal". You can set it by hand, and the Today ranking uses it.
+- Search covers title, project, owner and the source sentence, not who raised the task or the deadline wording.
+- Single user, no login, local SQLite only.
 
 ## What I'd improve with more time
 
