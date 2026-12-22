@@ -1,9 +1,9 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 type Candidate = { date: string; label: string; hint?: string };
 type Task = {
-  id: number; title: string; assigned_to: string | null; mentioned_by: string | null;
+  id: number; title: string; project: string | null; assigned_to: string | null; mentioned_by: string | null;
   due_text: string | null; due_date: string | null; source_quote: string;
   quote_verified: number; status: "open" | "done"; note_date: string; candidates: Candidate[]; priority: "high" | "normal" | "low";
 };
@@ -15,21 +15,37 @@ type PatchTask = (id: number, body: object) => Promise<void>;
 type LoadTasks = () => Promise<void>;
 type ReportError = (message: string) => void;
 
-function OwnerForm({ onSave }: { onSave: (name: string) => void }) {
-  const [name, setName] = useState("");
+function InlineTextForm({ initialValue = "", placeholder, buttonLabel, className = "ml-7", onSave, onCancel }: {
+  initialValue?: string;
+  placeholder: string;
+  buttonLabel: string;
+  className?: string;
+  onSave: (value: string) => Promise<void>;
+  onCancel?: () => void;
+}) {
+  const [value, setValue] = useState(initialValue);
   return (
     <form
-      className="ml-7 flex items-center gap-2"
-      onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSave(name.trim()); }}
+      className={`${className} flex items-center gap-2`}
+      onSubmit={(e) => { e.preventDefault(); void onSave(value.trim()); }}
     >
       <input
-        value={name} onChange={(e) => setName(e.target.value)}
-        placeholder="Who owns this?"
+        value={value} onChange={(e) => setValue(e.target.value)}
+        placeholder={placeholder}
         className="rounded border border-gray-300 px-2 py-1 text-sm"
       />
       <button className="rounded border border-blue-500 px-2 py-1 text-sm text-blue-700 hover:bg-blue-50">
-        Assign
+        {buttonLabel}
       </button>
+      {onCancel && (
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded border border-gray-300 px-2 py-1 text-sm text-gray-700 hover:bg-gray-50"
+        >
+          Cancel
+        </button>
+      )}
     </form>
   );
 }
@@ -40,6 +56,31 @@ function todayStr() {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function subscribeToToday() {
+  return () => {};
+}
+
+function useTodayDate() {
+  return useSyncExternalStore(subscribeToToday, todayStr, () => "");
+}
+
+function subscribeToSpeaker(onChange: () => void) {
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === "speaker" || event.key === null) onChange();
+  };
+  window.addEventListener("storage", handleStorage);
+  return () => window.removeEventListener("storage", handleStorage);
+}
+
+function getSavedSpeaker() {
+  try {
+    return localStorage.getItem("speaker") ?? "";
+  } catch (error) {
+    console.error("Could not read the saved speaker name.", error);
+    return "";
+  }
 }
 
 function errorMessage(error: unknown) {
@@ -54,6 +95,7 @@ function Card({ t, patch, load, onError }: {
 }) {
   const [editing, setEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState(t.title);
+  const [editingProject, setEditingProject] = useState(false);
 
   async function runPatch(body: object) {
     try {
@@ -135,6 +177,32 @@ function Card({ t, patch, load, onError }: {
             {t.due_date ? ` · due ${t.due_date}` : ""}
           </p>
 
+          <div className="flex items-center gap-2 text-sm">
+            <p className={t.project ? "text-gray-600" : "text-gray-400"}>
+              {t.project ? `Project: ${t.project}` : "No project"}
+            </p>
+            {!editingProject && (
+              <button
+                onClick={() => setEditingProject(true)}
+                className="text-xs text-blue-600 hover:underline"
+              >
+                {t.project ? "Edit" : "Set project"}
+              </button>
+            )}
+          </div>
+          {editingProject && (
+            <InlineTextForm
+              initialValue={t.project ?? ""}
+              placeholder="Project name"
+              buttonLabel="Save"
+              className="ml-0"
+              onSave={async (project) => {
+                if (await runPatch({ project })) setEditingProject(false);
+              }}
+              onCancel={() => setEditingProject(false)}
+            />
+          )}
+
           <p className="text-sm italic text-gray-500">&ldquo;{t.source_quote}&rdquo;</p>
 
           {!t.quote_verified && (
@@ -209,7 +277,13 @@ function Card({ t, patch, load, onError }: {
       )}
 
       {t.status === "open" && !t.assigned_to && (
-        <OwnerForm onSave={(name) => void runPatch({ assigned_to: name })} />
+        <InlineTextForm
+          placeholder="Who owns this?"
+          buttonLabel="Assign"
+          onSave={async (name) => {
+            if (name) await runPatch({ assigned_to: name });
+          }}
+        />
       )}
     </li>
   );
@@ -235,10 +309,14 @@ function Section({ title, items, patch, load, onError }: {
 }
 
 export default function Home() {
+  const today = useTodayDate();
+  const savedSpeaker = useSyncExternalStore(subscribeToSpeaker, getSavedSpeaker, () => "");
   const [tasks, setTasks] = useState<Task[]>([]);
   const [notes, setNotes] = useState("");
-  const [noteDate, setNoteDate] = useState(""); // set after mount to avoid server/browser mismatch
-  const [speaker, setSpeaker] = useState("");
+  const [selectedNoteDate, setSelectedNoteDate] = useState<string | null>(null);
+  const noteDate = selectedNoteDate ?? today;
+  const [speakerOverride, setSpeakerOverride] = useState<string | null>(null);
+  const speaker = speakerOverride ?? savedSpeaker;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [picks, setPicks] = useState<TodayPick[] | null>(null);
@@ -248,13 +326,25 @@ export default function Home() {
     const data = await r.json();
     if (!r.ok) throw new Error(data.error ?? "Could not load tasks");
     setTasks(data);
+    setPicks(null);
   }, []);
 
   useEffect(() => {
-    setNoteDate(todayStr());
-    try { setSpeaker(localStorage.getItem("speaker") ?? ""); } catch (e) { console.error("Could not read the saved speaker name.", e); }
-    load().catch((error) => setError(errorMessage(error)));
-  }, [load]);
+    let active = true;
+    fetch("/api/tasks")
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error ?? "Could not load tasks");
+        return data;
+      })
+      .then((data) => {
+        if (active) setTasks(data);
+      })
+      .catch((error) => {
+        if (active) setError(errorMessage(error));
+      });
+    return () => { active = false; };
+  }, []);
 
   async function submit() {
     setBusy(true);
@@ -292,7 +382,18 @@ export default function Home() {
 
   async function showToday() {
     const r = await fetch(`/api/today?date=${todayStr()}`);
-    setPicks(await r.json());
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error ?? "Could not load today's picks");
+    setPicks(data);
+  }
+
+  async function handleShowToday() {
+    setError("");
+    try {
+      await showToday();
+    } catch (error) {
+      setError(errorMessage(error));
+    }
   }
 
   const open = tasks.filter((t) => t.status === "open");
@@ -316,7 +417,7 @@ export default function Home() {
             <input
               value={speaker}
               onChange={(e) => {
-                setSpeaker(e.target.value);
+                setSpeakerOverride(e.target.value);
                 try { localStorage.setItem("speaker", e.target.value); } catch (e) { console.error("Could not save the speaker name.", e); }
               }}
               placeholder="optional"
@@ -326,7 +427,7 @@ export default function Home() {
           <label className="text-sm">
             Notes written on{" "}
             <input
-              type="date" value={noteDate} onChange={(e) => setNoteDate(e.target.value)}
+              type="date" value={noteDate} onChange={(e) => setSelectedNoteDate(e.target.value)}
               className="rounded border border-gray-300 px-2 py-1"
             />
           </label>
@@ -342,7 +443,7 @@ export default function Home() {
 
       <div className="space-y-2">
         <button
-          onClick={showToday}
+          onClick={handleShowToday}
           className="rounded border border-blue-600 px-3 py-2 text-blue-700 hover:bg-blue-50"
         >
           What should I do today?

@@ -10,6 +10,7 @@ Rules:
 - Never guess. If the text doesn't say who will do a task, assigned_to is null.
   Someone saying a thing needs doing does NOT make them the owner.
 - mentioned_by is who raised it, only if the text says so.
+- project is a client or project name only if the text names one; otherwise null.
 - due_text is only for a time expression ("Thursday", "the 30th", "end of month"), copied exactly. Do not convert it to a date.
   Words like "not urgent", "soon" or "at some point" are NOT deadlines: due_text is null. Put urgency in priority instead.
 - If the speaker corrects themselves ("Wednesday, no wait, Thursday"), use the final version.

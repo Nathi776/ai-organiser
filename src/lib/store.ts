@@ -46,6 +46,7 @@ export function updateTask(
     status?: "open" | "done";
     due_date?: string | null;
     assigned_to?: string | null;
+    project?: string | null;
     title?: string;
     priority?: "high" | "normal" | "low";
   }
@@ -55,6 +56,7 @@ export function updateTask(
   if (patch.status !== undefined) { sets.push("status = ?"); vals.push(patch.status); }
   if (patch.due_date !== undefined) { sets.push("due_date = ?"); vals.push(patch.due_date); }
   if (patch.assigned_to !== undefined) { sets.push("assigned_to = ?"); vals.push(patch.assigned_to); }
+  if (patch.project !== undefined) { sets.push("project = ?"); vals.push(patch.project); }
   if (patch.title !== undefined) { sets.push("title = ?"); vals.push(patch.title); }
   if (patch.priority !== undefined) { sets.push("priority = ?"); vals.push(patch.priority); }
   if (!sets.length) return false;

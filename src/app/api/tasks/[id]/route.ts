@@ -10,6 +10,7 @@ export async function PATCH(
     status?: "open" | "done";
     due_date?: string | null;
     assigned_to?: string | null;
+    project?: string | null;
     title?: string;
     priority?: "high" | "normal" | "low";
   } = {};
@@ -29,6 +30,12 @@ export async function PATCH(
       return Response.json({ error: "assigned_to must be text or null" }, { status: 400 });
     const name = body.assigned_to?.trim().slice(0, 80);
     patch.assigned_to = name ? name : null;
+  }
+  if (body.project !== undefined) {
+    if (body.project !== null && typeof body.project !== "string")
+      return Response.json({ error: "project must be text or null" }, { status: 400 });
+    const project = body.project?.trim().slice(0, 80);
+    patch.project = project ? project : null;
   }
   if (body.title !== undefined) {
     if (typeof body.title !== "string" || !body.title.trim())

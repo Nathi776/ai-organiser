@@ -41,6 +41,43 @@ describe("task route", () => {
     expect(updateTask).not.toHaveBeenCalled();
   });
 
+  it("accepts a trimmed project name", async () => {
+    vi.mocked(updateTask).mockReturnValue(true);
+
+    const response = await patch({ project: "  Mokoena  " });
+
+    expect(response.status).toBe(200);
+    expect(updateTask).toHaveBeenCalledWith(42, { project: "Mokoena" });
+  });
+
+  it("clears an empty or whitespace-only project name", async () => {
+    vi.mocked(updateTask).mockReturnValue(true);
+
+    expect((await patch({ project: "" })).status).toBe(200);
+    expect(updateTask).toHaveBeenNthCalledWith(1, 42, { project: null });
+
+    expect((await patch({ project: "   " })).status).toBe(200);
+    expect(updateTask).toHaveBeenNthCalledWith(2, 42, { project: null });
+  });
+
+  it("rejects non-string project values", async () => {
+    const response = await patch({ project: 42 });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "project must be text or null" });
+    expect(updateTask).not.toHaveBeenCalled();
+  });
+
+  it("limits project names to 80 characters", async () => {
+    vi.mocked(updateTask).mockReturnValue(true);
+    const project = "x".repeat(90);
+
+    const response = await patch({ project });
+
+    expect(response.status).toBe(200);
+    expect(updateTask).toHaveBeenCalledWith(42, { project: "x".repeat(80) });
+  });
+
   it('accepts "normal" priority and rejects unknown priorities', async () => {
     vi.mocked(updateTask).mockReturnValue(true);
 
