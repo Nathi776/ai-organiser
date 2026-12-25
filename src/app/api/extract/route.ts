@@ -1,3 +1,4 @@
+import { isValidIsoDate } from "@/lib/dates";
 import { extract } from "@/lib/extract";
 import { saveNote } from "@/lib/store";
 
@@ -9,7 +10,16 @@ function today() {
 }
 
 export async function POST(req: Request) {
-  const { notes, note_date, speaker } = await req.json();
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return Response.json({ error: "Request body must be a JSON object" }, { status: 400 });
+  }
+  const { notes, note_date, speaker } = raw as Record<string, unknown>;
   if (typeof notes !== "string" || !notes.trim()) {
     return Response.json({ error: "notes required" }, { status: 400 });
   }
@@ -17,7 +27,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "Notes too long (max 20,000 characters)" }, { status: 400 });
   }
   const noteDate =
-    typeof note_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(note_date)
+    typeof note_date === "string" && isValidIsoDate(note_date)
       ? note_date
       : today();
 

@@ -10,6 +10,7 @@ export type Pick = {
 
 type Row = {
   id: number; title: string; assigned_to: string | null; due_date: string | null;
+  due_text?: string | null;
   priority: string; status: string;
 };
 
@@ -44,6 +45,8 @@ export function pickToday(rows: Row[], today: string, limit = 3): Pick[] {
         score += 10;
         reasons.push(`Due in ${days} days`);
       }
+    } else if (r.due_text?.trim()) {
+      reasons.push(`Deadline not confirmed ("${r.due_text.trim()}")`);
     } else {
       reasons.push("No deadline set");
     }

@@ -92,6 +92,52 @@ describe("task route", () => {
     });
   });
 
+  it("rejects impossible and non-string due_date values", async () => {
+    for (const value of ["2026-13-45", "2026-02-29", 20261225]) {
+      const response = await patch({ due_date: value });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: "due_date must be a valid YYYY-MM-DD date or null",
+      });
+    }
+    expect(updateTask).not.toHaveBeenCalled();
+  });
+
+  it("accepts a real due_date and null", async () => {
+    vi.mocked(updateTask).mockReturnValue(true);
+
+    expect((await patch({ due_date: "2026-12-25" })).status).toBe(200);
+    expect(updateTask).toHaveBeenNthCalledWith(1, 42, { due_date: "2026-12-25" });
+
+    expect((await patch({ due_date: null })).status).toBe(200);
+    expect(updateTask).toHaveBeenNthCalledWith(2, 42, { due_date: null });
+  });
+
+  it("returns 400 for malformed or non-object JSON bodies", async () => {
+    const malformed = await PATCH(
+      new Request("http://localhost/api/tasks/42", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: "{bad json",
+      }),
+      params
+    );
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toEqual({ error: "Invalid JSON body" });
+
+    const nonObject = await PATCH(
+      new Request("http://localhost/api/tasks/42", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: "null",
+      }),
+      params
+    );
+    expect(nonObject.status).toBe(400);
+    expect(await nonObject.json()).toEqual({ error: "Request body must be a JSON object" });
+    expect(updateTask).not.toHaveBeenCalled();
+  });
+
   it("returns 404 when deleting the same task a second time", async () => {
     vi.mocked(deleteTask).mockReturnValueOnce(true).mockReturnValueOnce(false);
 

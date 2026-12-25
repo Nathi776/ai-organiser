@@ -1,5 +1,12 @@
 export type Candidate = { date: string; label: string; hint?: string };
 
+export type NoteSummary = {
+  id: number;
+  note_date: string;
+  summary: string;
+  task_count: number;
+};
+
 export type Task = {
   id: number;
   title: string;

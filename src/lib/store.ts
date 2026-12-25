@@ -30,6 +30,18 @@ export function saveNote(
   })();
 }
 
+export function listNotes(limit = 10) {
+  return db.prepare(`
+    SELECT n.id, n.note_date, n.summary, COUNT(t.id) AS task_count
+    FROM notes n
+    LEFT JOIN tasks t ON t.note_id = n.id
+    WHERE TRIM(n.summary) != ''
+    GROUP BY n.id
+    ORDER BY n.created_at DESC, n.id DESC
+    LIMIT ?
+  `).all(limit) as Record<string, unknown>[];
+}
+
 export function listTasks(status?: string) {
   const sql = `
     SELECT t.*, n.note_date

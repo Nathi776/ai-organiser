@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { filterTasks, retainOwnerFilter } from "@/lib/filter";
-import type { Task } from "@/lib/types";
+import type { NoteSummary, Task } from "@/lib/types";
 type TodayPick = {
   id: number; title: string; assigned_to: string | null; due_date: string | null;
   priority: string; reasons: string[];
@@ -21,13 +21,13 @@ function InlineTextForm({ initialValue = "", placeholder, buttonLabel, className
   const [value, setValue] = useState(initialValue);
   return (
     <form
-      className={`${className} flex items-center gap-2`}
+      className={`${className} flex flex-wrap items-center gap-2`}
       onSubmit={(e) => { e.preventDefault(); void onSave(value.trim()); }}
     >
       <input
         value={value} onChange={(e) => setValue(e.target.value)}
         placeholder={placeholder}
-        className="rounded border border-gray-300 px-2 py-1 text-sm"
+        className="min-w-0 rounded border border-gray-300 px-2 py-1 text-sm"
       />
       <button className="rounded border border-blue-500 px-2 py-1 text-sm text-blue-700 hover:bg-blue-50">
         {buttonLabel}
@@ -135,7 +135,7 @@ function Card({ t, patch, load, onError }: {
           onChange={(e) => void runPatch({ status: e.target.checked ? "done" : "open" })}
         />
 
-        <div className="flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-1">
           {editing ? (
             <input
               autoFocus
@@ -148,7 +148,7 @@ function Card({ t, patch, load, onError }: {
               className="w-full rounded border border-blue-400 px-2 py-1 font-medium"
             />
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <p className={`font-medium ${t.status === "done" ? "line-through text-gray-500" : ""}`}>
                 {t.title}
               </p>
@@ -307,6 +307,8 @@ export default function Home() {
   const today = useTodayDate();
   const savedSpeaker = useSyncExternalStore(subscribeToSpeaker, getSavedSpeaker, () => "");
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [recentNotes, setRecentNotes] = useState<NoteSummary[]>([]);
+  const [latestSummary, setLatestSummary] = useState<{ summary: string; note_date: string } | null>(null);
   const [notes, setNotes] = useState("");
   const [selectedNoteDate, setSelectedNoteDate] = useState<string | null>(null);
   const noteDate = selectedNoteDate ?? today;
@@ -319,31 +321,50 @@ export default function Home() {
   const [picks, setPicks] = useState<TodayPick[] | null>(null);
 
   const load = useCallback(async () => {
-    const r = await fetch("/api/tasks");
-    if (!r.ok) {
-      const data = await r.json() as { error?: string };
+    const [tasksRes, notesRes] = await Promise.all([
+      fetch("/api/tasks"),
+      fetch("/api/notes"),
+    ]);
+    if (!tasksRes.ok) {
+      const data = await tasksRes.json() as { error?: string };
       throw new Error(data.error ?? "Could not load tasks");
     }
-    const data = await r.json() as Task[];
-    setTasks(data);
-    setOwner((current) => retainOwnerFilter(data, current));
+    if (!notesRes.ok) {
+      const data = await notesRes.json() as { error?: string };
+      throw new Error(data.error ?? "Could not load recent notes");
+    }
+    const [taskData, noteData] = await Promise.all([
+      tasksRes.json() as Promise<Task[]>,
+      notesRes.json() as Promise<NoteSummary[]>,
+    ]);
+    setTasks(taskData);
+    setRecentNotes(noteData);
+    setOwner((current) => retainOwnerFilter(taskData, current));
     setPicks(null);
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/tasks")
-      .then(async (response) => {
-        if (!response.ok) {
-          const data = await response.json() as { error?: string };
+    Promise.all([fetch("/api/tasks"), fetch("/api/notes")])
+      .then(async ([tasksRes, notesRes]) => {
+        if (!tasksRes.ok) {
+          const data = await tasksRes.json() as { error?: string };
           throw new Error(data.error ?? "Could not load tasks");
         }
-        return await response.json() as Task[];
+        if (!notesRes.ok) {
+          const data = await notesRes.json() as { error?: string };
+          throw new Error(data.error ?? "Could not load recent notes");
+        }
+        return await Promise.all([
+          tasksRes.json() as Promise<Task[]>,
+          notesRes.json() as Promise<NoteSummary[]>,
+        ]);
       })
-      .then((data) => {
+      .then(([taskData, noteData]) => {
         if (active) {
-          setTasks(data);
-          setOwner((current) => retainOwnerFilter(data, current));
+          setTasks(taskData);
+          setRecentNotes(noteData);
+          setOwner((current) => retainOwnerFilter(taskData, current));
         }
       })
       .catch((error) => {
@@ -362,6 +383,10 @@ export default function Home() {
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error ?? "Something went wrong");
+      const summaryText = typeof data.summary === "string" ? data.summary.trim() : "";
+      setLatestSummary(
+        summaryText ? { summary: summaryText, note_date: data.note_date ?? noteDate } : null
+      );
       if (!data.tasks.length) {
         setError("No action items found in those notes.");
       } else {
@@ -414,6 +439,9 @@ export default function Home() {
   const attention = open.filter((t) => !t.due_date || !t.assigned_to);
   const ready = open.filter((t) => t.due_date && t.assigned_to);
   const done = visible.filter((t) => t.status === "done");
+  const activeSummary = latestSummary ?? (
+    recentNotes[0] ? { summary: recentNotes[0].summary, note_date: recentNotes[0].note_date } : null
+  );
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-6">
@@ -425,7 +453,7 @@ export default function Home() {
           placeholder="Paste meeting notes, a voice-note transcript, anything messy…"
           value={notes} onChange={(e) => setNotes(e.target.value)}
         />
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <label className="text-sm">
             Your name{" "}
             <input
@@ -454,6 +482,33 @@ export default function Home() {
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
       </div>
+
+      {activeSummary && (
+        <section className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-semibold text-gray-800">Latest note summary</h2>
+            <span className="text-xs text-gray-500">{activeSummary.note_date}</span>
+          </div>
+          <p className="text-gray-700">{activeSummary.summary}</p>
+          {recentNotes.length > 0 && (
+            <details className="pt-1">
+              <summary className="cursor-pointer text-xs text-blue-700 hover:underline">
+                Recent notes ({recentNotes.length})
+              </summary>
+              <ul className="mt-2 space-y-2 border-t border-gray-200 pt-2">
+                {recentNotes.map((note) => (
+                  <li key={note.id} className="space-y-0.5">
+                    <p className="text-xs text-gray-500">
+                      {note.note_date} · {note.task_count} task{note.task_count === 1 ? "" : "s"}
+                    </p>
+                    <p className="text-gray-700">{note.summary}</p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
 
       <div className="space-y-2">
         <button

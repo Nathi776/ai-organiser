@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dueCandidates } from "../src/lib/dates";
+import { dueCandidates, isValidIsoDate } from "../src/lib/dates";
 
 // 17 Dec 2026 is a Thursday
 const NOTE = "2026-12-17";
@@ -164,5 +164,21 @@ describe("dueCandidates", () => {
 
   it('"31 February" gives an empty list', () => {
     expect(dueCandidates("31 February", NOTE)).toEqual([]);
+  });
+});
+
+describe("isValidIsoDate", () => {
+  it("accepts real calendar dates including leap days", () => {
+    expect(isValidIsoDate("2026-12-25")).toBe(true);
+    expect(isValidIsoDate("2024-02-29")).toBe(true);
+  });
+
+  it("rejects impossible calendar dates and malformed strings", () => {
+    expect(isValidIsoDate("2026-13-45")).toBe(false);
+    expect(isValidIsoDate("2026-02-29")).toBe(false);
+    expect(isValidIsoDate("2026-04-31")).toBe(false);
+    expect(isValidIsoDate("2026-00-10")).toBe(false);
+    expect(isValidIsoDate("2026-1-5")).toBe(false);
+    expect(isValidIsoDate("not-a-date")).toBe(false);
   });
 });

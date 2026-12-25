@@ -1,3 +1,4 @@
+import { isValidIsoDate } from "@/lib/dates";
 import { deleteTask, updateTask } from "@/lib/store";
 
 export async function PATCH(
@@ -5,7 +6,16 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const body = await req.json();
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return Response.json({ error: "Request body must be a JSON object" }, { status: 400 });
+  }
+  const body = raw as Record<string, unknown>;
   const patch: {
     status?: "open" | "done";
     due_date?: string | null;
@@ -21,20 +31,23 @@ export async function PATCH(
     patch.status = body.status;
   }
   if (body.due_date !== undefined) {
-    if (body.due_date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.due_date))
-      return Response.json({ error: "due_date must be YYYY-MM-DD or null" }, { status: 400 });
+    if (
+      body.due_date !== null &&
+      (typeof body.due_date !== "string" || !isValidIsoDate(body.due_date))
+    )
+      return Response.json({ error: "due_date must be a valid YYYY-MM-DD date or null" }, { status: 400 });
     patch.due_date = body.due_date;
   }
   if (body.assigned_to !== undefined) {
     if (body.assigned_to !== null && typeof body.assigned_to !== "string")
       return Response.json({ error: "assigned_to must be text or null" }, { status: 400 });
-    const name = body.assigned_to?.trim().slice(0, 80);
+    const name = body.assigned_to === null ? null : body.assigned_to.trim().slice(0, 80);
     patch.assigned_to = name ? name : null;
   }
   if (body.project !== undefined) {
     if (body.project !== null && typeof body.project !== "string")
       return Response.json({ error: "project must be text or null" }, { status: 400 });
-    const project = body.project?.trim().slice(0, 80);
+    const project = body.project === null ? null : body.project.trim().slice(0, 80);
     patch.project = project ? project : null;
   }
   if (body.title !== undefined) {
@@ -43,7 +56,7 @@ export async function PATCH(
     patch.title = body.title.trim().slice(0, 200);
   }
   if (body.priority !== undefined) {
-    if (!["high", "normal", "low"].includes(body.priority))
+    if (body.priority !== "high" && body.priority !== "normal" && body.priority !== "low")
       return Response.json({ error: "priority must be high, normal, or low" }, { status: 400 });
     patch.priority = body.priority;
   }

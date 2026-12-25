@@ -1,9 +1,10 @@
+import { isValidIsoDate } from "@/lib/dates";
 import { listTasks } from "@/lib/store";
 import { pickToday } from "@/lib/today";
 
 export async function GET(req: Request) {
   const date = new URL(req.url).searchParams.get("date") ?? "";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+  if (!isValidIsoDate(date)) {
     return Response.json({ error: "date=YYYY-MM-DD required" }, { status: 400 });
   }
   const rows = listTasks("open") as Parameters<typeof pickToday>[0];

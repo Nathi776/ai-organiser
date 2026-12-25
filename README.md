@@ -53,7 +53,7 @@ The app also uses Gemini (`gemini-3.5-flash-lite`, set in `.env.local`) at runti
 
 ## One place the AI got it wrong
 
-**Voice-note extraction.** The first run on `samples/03-voice-note.txt` treated “Not urgent” as a deadline and missed “remind me to call my mom” completely. I learned that urgency and urgency words are not the same as a deadline, and that a personal reminder is still a real task. I updated the prompt to keep `due_text` null for vague phrases, record urgency through `priority`, treat “I” and “me” as the named speaker, and include personal reminders. I also added rules for cancelled items and last-minute corrections. The corrected output is in `samples/`; the source-sentence check is another safeguard against invented or mismatched tasks.
+On my first run with `samples/03-voice-note.txt`, the AI made two mistakes: it treated “Not urgent” as a deadline, and it left out “remind me to call my mom.” I changed the prompt so vague urgency isn't mistaken for a due date and personal reminders are still captured as tasks. I also added instructions for handling self-corrections, cancelled items, and first-person references when the speaker's name is known. I reran the sample and checked the result; the corrected output is in `samples/`.
 
 ## Testing
 
@@ -75,6 +75,7 @@ I also tried `hello`, `asdf qwer zxcv`, and notes with no actions. Each gives "N
 - Extraction isn't fully deterministic. The AI's guess at `project` can differ between runs, so you can correct it in the app.
 - The AI's `priority` is mostly "normal". You can set it by hand, and the Today ranking uses it.
 - Search covers title, project, owner and the source sentence, not who raised the task or the deadline wording.
+- The optional speaker name strips line breaks and is capped at 40 characters, but the words are still placed in the extraction prompt (a minor prompt-injection risk, low for a single-user local app).
 - Single user, no login, local SQLite only.
 
 ## What I'd improve with more time
