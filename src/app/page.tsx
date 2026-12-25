@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { filterTasks, retainOwnerFilter } from "@/lib/filter";
 import type { NoteSummary, Task } from "@/lib/types";
 type TodayPick = {
@@ -10,11 +10,12 @@ type PatchTask = (id: number, body: object) => Promise<void>;
 type LoadTasks = () => Promise<void>;
 type ReportError = (message: string) => void;
 
-function InlineTextForm({ initialValue = "", placeholder, buttonLabel, className = "ml-7", onSave, onCancel }: {
+function InlineTextForm({ initialValue = "", placeholder, buttonLabel, className = "ml-7", autoFocus = false, onSave, onCancel }: {
   initialValue?: string;
   placeholder: string;
   buttonLabel: string;
   className?: string;
+  autoFocus?: boolean;
   onSave: (value: string) => Promise<void>;
   onCancel?: () => void;
 }) {
@@ -25,7 +26,11 @@ function InlineTextForm({ initialValue = "", placeholder, buttonLabel, className
       onSubmit={(e) => { e.preventDefault(); void onSave(value.trim()); }}
     >
       <input
+        autoFocus={autoFocus}
         value={value} onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && onCancel) onCancel();
+        }}
         placeholder={placeholder}
         className="min-w-0 rounded border border-gray-300 px-2 py-1 text-sm"
       />
@@ -88,13 +93,17 @@ function Card({ t, patch, load, onError }: {
   load: LoadTasks;
   onError: ReportError;
 }) {
+  const priorityId = useId();
   const [editing, setEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState(t.title);
+  const [editingOwner, setEditingOwner] = useState(false);
+  const [editingDate, setEditingDate] = useState(false);
   const [editingProject, setEditingProject] = useState(false);
 
   async function runPatch(body: object) {
     try {
       await patch(t.id, body);
+      onError("");
       return true;
     } catch (error) {
       onError(errorMessage(error));
@@ -119,6 +128,7 @@ function Card({ t, patch, load, onError }: {
       const response = await fetch(`/api/tasks/${t.id}`, { method: "DELETE" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not delete task");
+      onError("");
       await load();
     } catch (error) {
       onError(errorMessage(error));
@@ -130,6 +140,7 @@ function Card({ t, patch, load, onError }: {
       <div className="flex items-start gap-3">
         <input
           type="checkbox"
+          aria-label={`Mark "${t.title}" as ${t.status === "done" ? "open" : "done"}`}
           className="mt-1.5 h-4 w-4"
           checked={t.status === "done"}
           onChange={(e) => void runPatch({ status: e.target.checked ? "done" : "open" })}
@@ -149,9 +160,20 @@ function Card({ t, patch, load, onError }: {
             />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <p className={`font-medium ${t.status === "done" ? "line-through text-gray-500" : ""}`}>
+              <p className={`break-words font-medium ${t.status === "done" ? "line-through text-gray-500" : ""}`}>
                 {t.title}
               </p>
+              {t.status === "open" && t.priority !== "normal" && (
+                <span
+                  className={
+                    t.priority === "high"
+                      ? "rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700"
+                      : "rounded border border-gray-200 bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600"
+                  }
+                >
+                  {t.priority === "high" ? "High" : "Low"}
+                </span>
+              )}
               {t.status === "open" && (
                 <button
                   onClick={() => {
@@ -166,13 +188,82 @@ function Card({ t, patch, load, onError }: {
             </div>
           )}
 
-          <p className="text-sm text-gray-600">
-            {t.assigned_to ? `Owner: ${t.assigned_to}` : "⚠ No owner"}
-            {t.mentioned_by ? ` · raised by ${t.mentioned_by}` : ""}
-            {t.due_date ? ` · due ${t.due_date}` : ""}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600">
+            <p>
+              {t.assigned_to ? `Owner: ${t.assigned_to}` : "⚠ No owner"}
+              {t.mentioned_by ? ` · raised by ${t.mentioned_by}` : ""}
+              {t.due_date ? ` · due ${t.due_date}` : ""}
+            </p>
+            {t.status === "open" && t.assigned_to && !editingOwner && (
+              <button
+                onClick={() => setEditingOwner(true)}
+                className="text-xs text-blue-600 hover:underline"
+              >
+                Change owner
+              </button>
+            )}
+            {t.status === "open" && t.due_date && !editingDate && (
+              <button
+                onClick={() => setEditingDate(true)}
+                className="text-xs text-blue-600 hover:underline"
+              >
+                Change date
+              </button>
+            )}
+          </div>
+          {editingOwner && (
+            <InlineTextForm
+              autoFocus
+              initialValue={t.assigned_to ?? ""}
+              placeholder="Owner name (blank to clear)"
+              buttonLabel="Save"
+              className="ml-0"
+              onSave={async (assigned_to) => {
+                if (await runPatch({ assigned_to })) setEditingOwner(false);
+              }}
+              onCancel={() => setEditingOwner(false)}
+            />
+          )}
+          {editingDate && t.due_date && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                autoFocus
+                aria-label="Change due date"
+                defaultValue={t.due_date}
+                className="rounded border border-gray-300 px-2 py-1 text-sm"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setEditingDate(false);
+                }}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  void runPatch({ due_date: e.target.value }).then((ok) => {
+                    if (ok) setEditingDate(false);
+                  });
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  void runPatch({ due_date: null }).then((ok) => {
+                    if (ok) setEditingDate(false);
+                  });
+                }}
+                className="rounded border border-gray-300 px-2 py-1 text-sm text-gray-700 hover:bg-gray-50"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingDate(false)}
+                className="rounded border border-gray-300 px-2 py-1 text-sm text-gray-700 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
 
-          <div className="flex items-center gap-2 text-sm">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
             <p className={t.project ? "text-gray-600" : "text-gray-400"}>
               {t.project ? `Project: ${t.project}` : "No project"}
             </p>
@@ -187,6 +278,7 @@ function Card({ t, patch, load, onError }: {
           </div>
           {editingProject && (
             <InlineTextForm
+              autoFocus
               initialValue={t.project ?? ""}
               placeholder="Project name"
               buttonLabel="Save"
@@ -198,7 +290,7 @@ function Card({ t, patch, load, onError }: {
             />
           )}
 
-          <p className="text-sm italic text-gray-500">&ldquo;{t.source_quote}&rdquo;</p>
+          <p className="break-words text-sm italic text-gray-500">&ldquo;{t.source_quote}&rdquo;</p>
 
           {!t.quote_verified && (
             <p className="text-sm text-red-600">⚠ Quote not found in the notes. Check this task.</p>
@@ -206,8 +298,9 @@ function Card({ t, patch, load, onError }: {
 
           {t.status === "open" && (
             <div className="pt-1">
-              <label className="text-xs text-gray-500 mr-2">Priority:</label>
+              <label htmlFor={priorityId} className="text-xs text-gray-500 mr-2">Priority:</label>
               <select
+                id={priorityId}
                 value={t.priority}
                 onChange={(e) =>
                   void runPatch({ priority: e.target.value as "high" | "normal" | "low" })
@@ -227,6 +320,7 @@ function Card({ t, patch, load, onError }: {
             if (window.confirm("Delete this task?")) void removeTask();
           }}
           className="text-gray-400 hover:text-red-600 text-sm leading-none"
+          aria-label="Delete task"
           title="Delete task"
         >
           ✕
@@ -319,12 +413,15 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [picks, setPicks] = useState<TodayPick[] | null>(null);
+  const picksOpenRef = useRef(false);
 
   const load = useCallback(async () => {
-    const [tasksRes, notesRes] = await Promise.all([
+    const requests = [
       fetch("/api/tasks"),
       fetch("/api/notes"),
-    ]);
+      ...(picksOpenRef.current ? [fetch(`/api/today?date=${todayStr()}`)] : []),
+    ];
+    const [tasksRes, notesRes, todayRes] = await Promise.all(requests);
     if (!tasksRes.ok) {
       const data = await tasksRes.json() as { error?: string };
       throw new Error(data.error ?? "Could not load tasks");
@@ -340,7 +437,10 @@ export default function Home() {
     setTasks(taskData);
     setRecentNotes(noteData);
     setOwner((current) => retainOwnerFilter(taskData, current));
-    setPicks(null);
+    if (todayRes) {
+      const todayData = await todayRes.json();
+      if (todayRes.ok) setPicks(todayData as TodayPick[]);
+    }
   }, []);
 
   useEffect(() => {
@@ -415,6 +515,7 @@ export default function Home() {
     const r = await fetch(`/api/today?date=${todayStr()}`);
     const data = await r.json();
     if (!r.ok) throw new Error(data.error ?? "Could not load today's picks");
+    picksOpenRef.current = true;
     setPicks(data);
   }
 
@@ -442,13 +543,21 @@ export default function Home() {
   const activeSummary = latestSummary ?? (
     recentNotes[0] ? { summary: recentNotes[0].summary, note_date: recentNotes[0].note_date } : null
   );
+  const previousNotes =
+    activeSummary &&
+    recentNotes[0] &&
+    recentNotes[0].summary.trim() === activeSummary.summary &&
+    recentNotes[0].note_date === activeSummary.note_date
+      ? recentNotes.slice(1)
+      : recentNotes;
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 p-6">
+    <main className="mx-auto max-w-2xl space-y-6 p-4 sm:p-6">
       <h1 className="text-2xl font-bold">AI Organiser</h1>
 
       <div className="space-y-2">
         <textarea
+          aria-label="Notes"
           className="h-36 w-full rounded-lg border border-gray-300 p-3"
           placeholder="Paste meeting notes, a voice-note transcript, anything messy…"
           value={notes} onChange={(e) => setNotes(e.target.value)}
@@ -489,19 +598,19 @@ export default function Home() {
             <h2 className="font-semibold text-gray-800">Latest note summary</h2>
             <span className="text-xs text-gray-500">{activeSummary.note_date}</span>
           </div>
-          <p className="text-gray-700">{activeSummary.summary}</p>
-          {recentNotes.length > 0 && (
+          <p className="break-words text-gray-700">{activeSummary.summary}</p>
+          {previousNotes.length > 0 && (
             <details className="pt-1">
               <summary className="cursor-pointer text-xs text-blue-700 hover:underline">
-                Recent notes ({recentNotes.length})
+                Previous notes ({previousNotes.length})
               </summary>
               <ul className="mt-2 space-y-2 border-t border-gray-200 pt-2">
-                {recentNotes.map((note) => (
+                {previousNotes.map((note) => (
                   <li key={note.id} className="space-y-0.5">
                     <p className="text-xs text-gray-500">
                       {note.note_date} · {note.task_count} task{note.task_count === 1 ? "" : "s"}
                     </p>
-                    <p className="text-gray-700">{note.summary}</p>
+                    <p className="break-words text-gray-700">{note.summary}</p>
                   </li>
                 ))}
               </ul>
