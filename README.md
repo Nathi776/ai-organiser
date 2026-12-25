@@ -9,7 +9,7 @@ Built for The Innoverse Junior Developer mini project.
 Needs Node.js 20.9 or newer and a free Gemini API key from https://aistudio.google.com/apikey.
 
 ```bash
-git clone git clone https://github.com/Nathi776/ai-organiser.git
+git clone https://github.com/Nathi776/ai-organiser.git
 cd ai-organiser
 npm install
 cp .env.example .env.local     # on Windows PowerShell: Copy-Item .env.example .env.local
@@ -37,11 +37,10 @@ Open http://localhost:3000. The first load is slow because Next compiles on dema
 6. **SQLite, run locally.** One file, no setup, and notes plus tasks are saved in one transaction.
 7. **Empty results aren't saved**, so junk input doesn't leave empty records.
 8. **Search and owner filters run in the browser.** The task list is small, so filtering needs no extra server request. Search covers title, project, owner, and source quote; it intentionally excludes who mentioned the task and the raw due-date wording. If the selected owner's last task is reassigned or deleted, the filter resets to "All". Today picks stay global rather than following the current filters, so the daily recommendation isn't accidentally narrowed by a search.
-9. **Browser-only defaults avoid hydration mismatches.** The server can't know the visitor's local date or saved speaker name, so `useSyncExternalStore` supplies an empty server snapshot and reads those values in the browser after hydration. This also avoids setting those defaults synchronously inside an effect.
 
 ## How I used AI to build it
 
-I built this in a single long conversation with Claude, working in sessions: extraction, storage, dates, UI, then hardening. Claude wrote most of the code. My part was running it on my Windows machine, testing it, and bringing the real errors back to fix.
+I built this in a single long conversation with Claude, working in sessions: extraction, storage, dates, UI, then hardening. Claude wrote the first version (extraction, storage, dates, first UI). After that I extended: automated tests for dates, the task API and the filter; task editing, priority and delete; the editable project field; the owner filter and search; and the extra date phrases. I reviewed the code by running test on the application.
 
 What I decided myself: that a person saying "the invoice needs sorting" isn't its owner, so `mentioned_by` and `assigned_to` are separate fields, and that "next Friday" should ask me to confirm a date and not guess one.
 
@@ -50,17 +49,11 @@ How I checked the AI's work:
 - I tried junk input (`hello`, gibberish, notes with no actions).
 - When something failed, I read the terminal error before accepting any explanation. The gibberish "failure" turned out to be a temporary 503 from Gemini, not what the AI first assumed.
 
-I read through the code afterwards until I could explain each part: [only keep this line once it's true].
-
 The app also uses Gemini (`gemini-3.5-flash-lite`, set in `.env.local`) at runtime for extraction only.
 
 ## One place the AI got it wrong
 
-[PICK ONE and tell it in your words. Options that really happened:]
-
-- **Voice-note extraction.** The first run on `samples/03-voice-note.txt` wrongly put "Not urgent" in the deadline field and silently dropped "remind me to call my mom". I tightened the prompt (urgency words aren't deadlines, personal reminders are tasks, self-corrections use the last version, "I" refers to the speaker) and re-ran it. The fixed output is in `samples/`.
-- **Misdiagnosing an error.** Gibberish input showed "Extraction failed". I first assumed the model's reply was malformed, but the terminal showed a temporary 503 "high demand" from Gemini. I added retries, a clear "AI is busy" message, and validation so an unreadable reply counts as "no tasks found".
-- **A retired model name.** The model name the AI suggested had been retired for new accounts. The API error named the replacement, so I switched and made the model configurable through an environment variable.
+**Voice-note extraction.** The first run on `samples/03-voice-note.txt` treated “Not urgent” as a deadline and missed “remind me to call my mom” completely. I learned that urgency and urgency words are not the same as a deadline, and that a personal reminder is still a real task. I updated the prompt to keep `due_text` null for vague phrases, record urgency through `priority`, treat “I” and “me” as the named speaker, and include personal reminders. I also added rules for cancelled items and last-minute corrections. The corrected output is in `samples/`; the source-sentence check is another safeguard against invented or mismatched tasks.
 
 ## Testing
 
@@ -86,4 +79,8 @@ I also tried `hello`, `asdf qwer zxcv`, and notes with no actions. Each gives "N
 
 ## What I'd improve with more time
 
-[YOUR WORDS: what you'd build next, in your order. Ideas: automated tests for `dates.ts`, setting priority by hand, answering questions about past notes, editing and deleting tasks, a live deployment with a hosted database.]
+1. **Add a stronger date parser.** I would support months, years and more natural deadline wording, with tests for ambiguous or unsupported phrases so the app never silently guesses.
+2. **Make priority and project editing more deliberate.** Priority is currently AI-estimated, so I would add manual controls and clear indicators showing whether a value came from the note or was confirmed by the user.
+3. **Answer questions about previous notes.** I would let users search or ask for tasks across their saved notes, such as overdue work or everything connected to a client.
+4. **Support multiple users and a hosted database.** SQLite is useful locally, but a hosted PostgreSQL database and accounts would make the app usable across devices.
+5. **Improve the test and deployment setup.** I would add UI tests for editing and filtering, API integration tests for database changes, and automated lint, test and build checks on every push.
