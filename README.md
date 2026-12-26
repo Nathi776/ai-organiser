@@ -17,15 +17,17 @@ cp .env.example .env.local     # on Windows PowerShell: Copy-Item .env.example .
 npm run dev
 ```
 
+If you get a 404 about the model, set `GEMINI_MODEL` in `.env.local` to a current Gemini Flash model.
+
 Open http://localhost:3000. The first load is slow because Next compiles on demand. The SQLite database (`organiser.db`) is created automatically on first run. There is no live link: SQLite needs a writable disk, which most free hosts don't give.
 
 ## What it does
 
-- **Extract:** summary plus tasks, each with owner, who raised it, the exact deadline wording, priority, and the sentence it came from.
-- **Keep organised:** every task is saved in SQLite across all notes, grouped into "Needs your attention", "Ready" and "Done", with a checkbox to mark tasks done.
-- **Fix gaps:** assign an owner, or confirm a date from candidates.
+- **Extract:** a short summary plus tasks, each with owner, who raised it, the exact deadline wording, priority, and the sentence it came from. Summaries are kept in a "Previous notes" list.
+- **Keep organised:** every task from every note is saved in SQLite and grouped into "Needs your attention", "Ready" and "Done". Search by text and filter by owner.
+- **Fix gaps:** assign or change the owner, confirm or change the date from candidates, edit the title, set priority and project, or delete a task.
 - **"What should I do today?":** the top 3 open tasks, each with the reasons it was picked.
-- **Your name (optional):** tells the AI who "I" is in voice notes.
+- **Your name (optional):** tells the AI who "I" is in voice-note transcripts.
 
 ## Decisions I made, and why
 
@@ -40,7 +42,7 @@ Open http://localhost:3000. The first load is slow because Next compiles on dema
 
 ## How I used AI to build it
 
-I built this in a single long conversation with Claude, working in sessions: extraction, storage, dates, UI, then hardening. Claude wrote the first version (extraction, storage, dates, first UI). After that I extended: automated tests for dates, the task API and the filter; task editing, priority and delete; the editable project field; the owner filter and search; and the extra date phrases. I reviewed the code by running test on the application.
+I used Claude for the first version and GitHub Copilot in VS Code for subsequent code changes, fixes and reviews. I built the project in stages: extraction, storage, dates, UI, then hardening. After that I extended it with automated tests for dates, the task API and the filter; task editing, priority and delete; the editable project field; owner filtering and search; and extra date phrases. I checked the work by running the app on my own notes, trying junk input, and reading failing tests and terminal errors before accepting an explanation. That caught real problems, for example a date test that expected the wrong weekday and a "medium" vs "normal" priority mismatch that would have broken the dropdown.
 
 What I decided myself: that a person saying "the invoice needs sorting" isn't its owner, so `mentioned_by` and `assigned_to` are separate fields, and that "next Friday" should ask me to confirm a date and not guess one.
 
@@ -76,6 +78,7 @@ I also tried `hello`, `asdf qwer zxcv`, and notes with no actions. Each gives "N
 - The AI's `priority` is mostly "normal". You can set it by hand, and the Today ranking uses it.
 - Search covers title, project, owner and the source sentence, not who raised the task or the deadline wording.
 - The optional speaker name strips line breaks and is capped at 40 characters, but the words are still placed in the extraction prompt (a minor prompt-injection risk, low for a single-user local app).
+- Input is text only: paste a transcript. Audio isn't transcribed.
 - Single user, no login, local SQLite only.
 
 ## What I'd improve with more time
@@ -85,3 +88,4 @@ I also tried `hello`, `asdf qwer zxcv`, and notes with no actions. Each gives "N
 3. **Answer questions about previous notes.** I would let users search or ask for tasks across their saved notes, such as overdue work or everything connected to a client.
 4. **Support multiple users and a hosted database.** SQLite is useful locally, but a hosted PostgreSQL database and accounts would make the app usable across devices.
 5. **Improve the test and deployment setup.** I would add UI tests for editing and filtering, API integration tests for database changes, and automated lint, test and build checks on every push.
+6. **Accept voice notes directly.** I would transcribe audio with Gemini and show the transcript for review before extracting tasks.
